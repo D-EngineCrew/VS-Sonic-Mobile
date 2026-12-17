@@ -15,6 +15,8 @@
 #     bash subir_a_github.sh MiRepo           -> otro nombre de repo
 #     PARTS_DIR=/ruta/a/las/partes bash subir_a_github.sh
 #     SOLO_ARMAR=1 bash subir_a_github.sh     -> solo arma el proyecto (no sube)
+#     REARMAR=1 bash subir_a_github.sh        -> vuelve a armar el mod desde cero
+#     CHUNK_MB=10 bash subir_a_github.sh      -> envíos más chicos (internet lento)
 # =============================================================================
 
 set -u
@@ -24,7 +26,11 @@ EMAIL="dylanalvarezandre60@gmail.com"
 REPO="${1:-VS-Sonic-Mobile}"
 WORK="$HOME/$REPO"
 TMP="$HOME/.vssonic_tmp"
-CHUNK_MB=90          # tamaño de cada envío (los envíos chicos fallan menos con datos móviles)
+CHUNK_MB="${CHUNK_MB:-20}"   # tamaño de cada envío; si GitHub corta (error 408) se achica solo
+MARK="$HOME/.vssonic_armado_$REPO"
+SSH_MARK="$HOME/.vssonic_usar_ssh"
+USING_SSH=0
+SSH_TRIED=0
 
 PORT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
@@ -81,6 +87,17 @@ gh auth setup-git > /dev/null 2>&1
 #       - o los 7 zips ya descomprimidos (carpetas vs_sonic_part1 ... vs_sonic_part7)
 #    b) si no está dentro del port: los 7 zips en Descargas / ~ / PARTS_DIR
 # -----------------------------------------------------------------------------
+YA_ARMADO=""
+if [ -z "${REARMAR:-}" ] && [ -f "$WORK/mods/Sonic/states/TitleState.hx" ] && \
+   { [ -f "$MARK" ] || { [ -d "$WORK/.git" ] && [ -f "$WORK/pc_original/Sonic.exe" ]; }; }; then
+	YA_ARMADO=1
+	c_ok "El mod ya está armado en $WORK (de la vez anterior): sigo con la subida."
+	c_info "  (para armarlo otra vez desde cero: REARMAR=1 bash subir_a_github.sh)"
+fi
+
+GAME=""
+declare -A PART
+if [ -z "$YA_ARMADO" ]; then
 c_info "Buscando el mod..."
 
 part_num_of() { printf '%s' "$1" | grep -oiE 'vs_sonic_parte?[1-7]' | head -n 1 | grep -oE '[1-7]$'; }
@@ -158,6 +175,8 @@ else
    o los 7 zips, o deja los 7 zips en Descargas, y vuelve a correr el script."
 fi
 
+fi   # YA_ARMADO
+
 # espacio libre (el mod + el historial de git necesitan ~1.6 GB)
 free_mb=$(df -m "$HOME" | awk 'NR==2 {print $4}')
 if [ -n "$free_mb" ] && [ "$free_mb" -lt 1700 ]; then
@@ -175,7 +194,7 @@ rm -rf "$TMP"
 mkdir -p "$TMP"
 
 # el mod que está dentro del port NO se copia como código (se acomoda aparte)
-excl=(--exclude='./termux/*.log' --exclude='*.zip' --no-wildcards)
+excl=(--exclude='./termux/*.log' --exclude='*.zip' --exclude='./vs_sonic_part*' --no-wildcards)
 for d in "$PORT_DIR"/*; do
 	case "$(basename "$d")" in [Mm][Oo][Dd]|[Mm][Oo][Dd][Ss]) excl+=(--exclude="./$(basename "$d")") ;; esac
 done
@@ -247,7 +266,9 @@ extract_part() {
 	[ -n "$P" ] || die "la parte $n está vacía"
 }
 
-if [ -n "$GAME" ]; then
+if [ -n "$YA_ARMADO" ]; then
+	:
+elif [ -n "$GAME" ]; then
 	c_info "Acomodando la carpeta del juego..."
 	place_root "$GAME"
 else
@@ -280,6 +301,7 @@ fi
 mkdir -p "$WORK/assets/vwindow"
 cp -f "$WORK/pc_original/do NOT readme.txt" "$WORK/assets/vwindow/readme.txt" 2>/dev/null || true
 rm -rf "$TMP"
+touch "$MARK"
 
 c_ok "Proyecto armado en $WORK ($(du -sh "$WORK" --exclude=.git 2>/dev/null | cut -f1))"
 
@@ -303,7 +325,8 @@ if [ ! -d .git ]; then
 fi
 git config user.name "$OWNER"
 git config user.email "$EMAIL"
-git config http.postBuffer 524288000
+git config http.postBuffer 157286400
+git config http.version HTTP/1.1     # con datos móviles HTTP/2 se corta más seguido
 git config core.compression 0     # los ogg/png/mp4 ya vienen comprimidos: así es más rápido
 git config pack.window 0
 git config core.autocrlf false
@@ -316,48 +339,139 @@ else
 	c_warn "El repositorio $OWNER/$REPO ya existe: se usa ese."
 fi
 git remote remove origin > /dev/null 2>&1
-git remote add origin "https://github.com/$OWNER/$REPO.git"
-
-# si el repo ya tenía commits (intento anterior), continuar desde ahí
-if git ls-remote --exit-code --heads origin main > /dev/null 2>&1; then
-	git fetch -q origin main && git reset -q origin/main 2>/dev/null || true
+if [ -f "$SSH_MARK" ]; then
+	git remote add origin "git@github.com:$OWNER/$REPO.git"
+	USING_SSH=1
+	c_info "Usando SSH para subir (quedó configurado la vez anterior)."
+else
+	git remote add origin "https://github.com/$OWNER/$REPO.git"
 fi
 
-push_now() {
-	local i
-	for i in 1 2 3 4 5; do
-		if git push -q -u origin main; then return 0; fi
-		c_warn "  el envío falló (intento $i/5), reintentando en 15 s..."
-		sleep 15
+# si el repo ya tenía commits (intento anterior), continuar desde ahí
+git ls-remote --exit-code --heads origin main > /dev/null 2>&1
+rc=$?
+if [ "$rc" = 0 ]; then
+	c_info "El repositorio ya tiene archivos de antes: continúo desde ahí."
+	for i in 1 2 3; do
+		git fetch -q origin main && break
+		sleep 10
 	done
-	die "no se pudo subir. Revisa tu conexión y vuelve a correr el script (continúa donde quedó)."
-}
+	git reset -q origin/main 2>/dev/null || true
+elif [ "$rc" = 2 ]; then
+	# GitHub está vacío: lo que quedó guardado de un intento anterior se vuelve a mandar en tandas
+	if git rev-parse -q --verify HEAD > /dev/null; then
+		git update-ref -d HEAD && git read-tree --empty
+	fi
+else
+	die "no hay conexión con GitHub. Cuando tengas internet vuelve a correr el script."
+fi
 
-# commit + push de una lista de archivos (separados por \0) en tandas de ~CHUNK_MB
+fmt_size() { awk -v b="$1" 'BEGIN { if (b < 1048576) printf "%d KB", b / 1024; else printf "%.1f MB", b / 1048576 }'; }
+
+LIMIT=$((CHUNK_MB * 1048576))
+
+# a veces GitHub sí recibe todo aunque la conexión se corte al final
+pushed_anyway() {
+	[ "$(git ls-remote origin refs/heads/main 2> /dev/null | cut -f1)" = "$(git rev-parse HEAD 2> /dev/null)" ]
+}
+try_push() {
+	local i tries="$1"
+	for i in $(seq 1 "$tries"); do
+		git push -q -u origin main && return 0
+		pushed_anyway && return 0
+		if [ "$i" -lt "$tries" ]; then
+			c_warn "  el envío falló (intento $i/$tries), reintentando en 10 s..."
+			sleep 10
+		fi
+	done
+	return 1
+}
+# deshace el último commit (los archivos quedan como estaban)
+undo_commit() {
+	if git rev-parse -q --verify HEAD~1 > /dev/null; then
+		git reset -q HEAD~1
+	else
+		git update-ref -d HEAD && git read-tree --empty
+	fi
+}
+# HTTPS tiene límite de tiempo por envío (error 408). SSH no: se configura una sola vez.
+switch_to_ssh() {
+	SSH_TRIED=1
+	c_warn "GitHub sigue cortando la conexión por HTTPS (error 408: el envío tarda demasiado)."
+	c_warn "Cambio a SSH, que no tiene ese límite de tiempo. Solo se hace una vez."
+	if ! command -v ssh > /dev/null 2>&1 || ! command -v ssh-keygen > /dev/null 2>&1; then
+		pkg install -y openssh > /dev/null 2>&1 || { c_err "no se pudo instalar openssh"; return 1; }
+	fi
+	mkdir -p "$HOME/.ssh" && chmod 700 "$HOME/.ssh"
+	local key="$HOME/.ssh/id_ed25519" out
+	[ -f "$key" ] || ssh-keygen -q -t ed25519 -N '' -C "$EMAIL" -f "$key" || { c_err "no se pudo crear la llave SSH"; return 1; }
+	# por el puerto 443, porque algunas redes móviles bloquean el 22
+	if ! grep -qs "ssh.github.com" "$HOME/.ssh/config"; then
+		printf '\nHost github.com\n  HostName ssh.github.com\n  Port 443\n  User git\n  StrictHostKeyChecking accept-new\n  ServerAliveInterval 20\n  ServerAliveCountMax 15\n' >> "$HOME/.ssh/config"
+		chmod 600 "$HOME/.ssh/config"
+	fi
+	if ! ssh -T git@github.com 2>&1 | grep -qi "successfully authenticated"; then
+		c_warn "Hay que darle tu llave SSH a GitHub: copia el código que aparece y acéptalo en el navegador."
+		gh auth refresh -h github.com -s admin:public_key || { c_err "no se pudo dar el permiso"; return 1; }
+		out=$(gh ssh-key add "$key.pub" --title "Termux VS Sonic" 2>&1) || printf '%s' "$out" | grep -qi "already" || { c_err "$out"; return 1; }
+		sleep 3
+		ssh -T git@github.com 2>&1 | grep -qi "successfully authenticated" || { c_err "SSH no quedó listo"; return 1; }
+	fi
+	git remote set-url origin "git@github.com:$OWNER/$REPO.git"
+	USING_SSH=1
+	LIMIT=$((CHUNK_MB * 1048576))
+	touch "$SSH_MARK"
+	c_ok "SSH listo: sigo subiendo por ahí."
+	return 0
+}
+# commit + push de estos archivos; si GitHub corta, los manda en partes más chicas
+send_files() {
+	local label="$1"; shift
+	local n=$# size=0 f s half nl
+	[ "$n" -gt 0 ] || return 0
+	for f in "$@"; do
+		s=$(stat -c %s "$f" 2> /dev/null || echo 0)
+		size=$((size + s))
+	done
+	printf '%s\0' "$@" | git add --pathspec-from-file=- --pathspec-file-nul
+	git diff --cached --quiet && return 0
+	git commit -q -m "$label"
+	c_info "  subiendo $label - $(fmt_size $size)"
+	try_push 2 && return 0
+	undo_commit
+	git ls-remote origin > /dev/null 2>&1 \
+		|| die "se perdió la conexión con GitHub. Cuando tengas internet vuelve a correr el script: continúa donde quedó."
+	# primero: pasar a SSH (sin límite de tiempo por envío)
+	if [ "$USING_SSH" = 0 ] && [ "$SSH_TRIED" = 0 ] && switch_to_ssh; then
+		send_files "$label" "$@"
+		return 0
+	fi
+	if [ "$n" -gt 1 ]; then
+		# de aquí en adelante, envíos más chicos
+		nl=$((size / 2)); [ "$nl" -lt 1048576 ] && nl=1048576
+		[ "$LIMIT" -gt "$nl" ] && LIMIT=$nl
+		c_warn "  GitHub cortó el envío: lo divido en partes de ~$(fmt_size $LIMIT)"
+		half=$((n / 2))
+		send_files "$label.1" "${@:1:half}"
+		send_files "$label.2" "${@:half+1}"
+		return 0
+	fi
+	die "no se pudo subir $1. Prueba con WiFi y vuelve a correr el script: continúa donde quedó."
+}
+# arma tandas de ~LIMIT con los archivos de estas carpetas y las sube
 upload_paths() {
 	local label="$1"; shift
-	local batch=() size=0 part=1 f s limit=$((CHUNK_MB * 1048576))
-	while IFS= read -r -d '' f; do
+	local batch=() size=0 part=1 f s
+	while IFS= read -r -d '' -u 3 f; do
 		s=$(stat -c %s "$f")
-		if [ ${#batch[@]} -gt 0 ] && [ $((size + s)) -gt $limit ]; then
-			printf '%s\0' "${batch[@]}" | git add --pathspec-from-file=- --pathspec-file-nul
-			if ! git diff --cached --quiet; then
-				git commit -q -m "$label ($part)"
-				c_info "  subiendo $label ($part) - $((size / 1048576)) MB"
-				push_now
-			fi
+		if [ ${#batch[@]} -gt 0 ] && [ $((size + s)) -gt "$LIMIT" ]; then
+			send_files "$label ($part)" "${batch[@]}"
 			part=$((part + 1)); batch=(); size=0
 		fi
 		batch+=("$f"); size=$((size + s))
-	done < <(find "$@" -type f -print0 2>/dev/null | sort -z)
-	if [ ${#batch[@]} -gt 0 ]; then
-		printf '%s\0' "${batch[@]}" | git add --pathspec-from-file=- --pathspec-file-nul
-		if ! git diff --cached --quiet; then
-			git commit -q -m "$label ($part)"
-			c_info "  subiendo $label ($part) - $((size / 1048576)) MB"
-			push_now
-		fi
-	fi
+	done 3< <(find "$@" -type f -print0 2> /dev/null | sort -z)
+	[ ${#batch[@]} -gt 0 ] && send_files "$label ($part)" "${batch[@]}"
+	return 0
 }
 
 c_info "Subiendo (por partes, puede tardar según tu internet)..."
@@ -375,11 +489,8 @@ upload_paths "Mod: lista de mods" mods/modsList.txt
 # 4) lo que es solo de PC (exe, dll, plugins de VLC) - no va dentro del APK
 upload_paths "Archivos originales de PC" pc_original
 # 5) cualquier cosa que faltara (menos el workflow)
-git add -A -- . ':(exclude).github'
-if ! git diff --cached --quiet; then
-	git commit -q -m "Resto de archivos"
-	push_now
-fi
+mapfile -d '' rest < <(git ls-files -z --others --modified --exclude-standard -- . ':(exclude).github')
+[ ${#rest[@]} -gt 0 ] && send_files "Resto de archivos" "${rest[@]}"
 # 6) el workflow AL FINAL: este push empieza la compilación del APK
 upload_paths "GitHub Actions: compilar APK" .github
 
@@ -396,5 +507,9 @@ echo
 c_info "Para ver el progreso desde Termux:  gh run watch -R $OWNER/$REPO"
 echo
 c_warn "Puedes borrar la copia local cuando quieras:  rm -rf \"$WORK\""
-[ -n "$GAME" ] || [ -n "${PART[1]:-}" ] && case "${GAME:-${PART[1]}}" in "$PORT_DIR"/*)
-	c_warn "y la carpeta del port con el mod adentro:     rm -rf \"$PORT_DIR\"" ;; esac
+if [ -n "$GAME" ] || [ -n "${PART[1]:-}" ]; then
+	case "${GAME:-${PART[1]}}" in "$PORT_DIR"/*)
+		c_warn "y la carpeta del port con el mod adentro:     rm -rf \"$PORT_DIR\"" ;;
+	esac
+fi
+exit 0
