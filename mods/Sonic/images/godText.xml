@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<TextureAtlas imagePath="godText.png">
+	<SubTexture name="god0000" x="0" y="0" width="93" height="40"/>
+	<SubTexture name="god0001" x="95" y="0" width="93" height="40"/>
+	<SubTexture name="god0002" x="190" y="0" width="93" height="40"/>
+	<SubTexture name="god0003" x="285" y="0" width="93" height="40"/>
+	<SubTexture name="god0004" x="380" y="0" width="93" height="40"/>
+	<SubTexture name="god0005" x="475" y="0" width="93" height="40"/>
+	<SubTexture name="god0006" x="570" y="0" width="93" height="40"/>
+	<SubTexture name="god0007" x="665" y="0" width="93" height="40"/>
+</TextureAtlas>

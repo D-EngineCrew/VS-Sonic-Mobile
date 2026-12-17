@@ -1,0 +1,44 @@
+<?xml version='1.0' encoding='utf-8'?>
+<TextureAtlas imagePath="PicoJumpscare.png">
+<SubTexture name="PicoJumpscare jumpscare0000" x="626" y="320" width="236" height="271" frameX="0" frameY="-49" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0001" x="594" y="1243" width="256" height="260" frameX="0" frameY="-60" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0002" x="850" y="1243" width="287" height="253" frameX="-5" frameY="-67" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0003" x="1221" y="960" width="301" height="272" frameX="-19" frameY="-48" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0004" x="1137" y="1243" width="289" height="251" frameX="-4" frameY="-69" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0005" x="1530" y="498" width="256" height="244" frameX="-5" frameY="-76" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0006" x="939" y="640" width="272" height="268" frameX="-7" frameY="-52" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0007" x="0" y="0" width="296" height="320" frameX="0" frameY="0" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0008" x="296" y="0" width="301" height="320" frameX="0" frameY="0" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0009" x="597" y="0" width="307" height="320" frameX="0" frameY="0" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0010" x="0" y="320" width="313" height="320" frameX="0" frameY="0" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0011" x="313" y="320" width="313" height="320" frameX="0" frameY="0" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0012" x="904" y="0" width="313" height="320" frameX="0" frameY="0" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0013" x="904" y="320" width="313" height="320" frameX="0" frameY="0" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0014" x="0" y="640" width="313" height="320" frameX="0" frameY="0" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0015" x="313" y="640" width="313" height="320" frameX="0" frameY="0" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0016" x="626" y="640" width="313" height="319" frameX="0" frameY="-1" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0017" x="1217" y="296" width="313" height="295" frameX="0" frameY="-25" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0018" x="1217" y="0" width="313" height="296" frameX="0" frameY="-24" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0019" x="1217" y="591" width="313" height="288" frameX="0" frameY="-32" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0020" x="908" y="960" width="313" height="274" frameX="0" frameY="-46" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0021" x="0" y="960" width="313" height="283" frameX="0" frameY="-37" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0022" x="313" y="960" width="305" height="281" frameX="-8" frameY="-39" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0023" x="0" y="1243" width="313" height="270" frameX="0" frameY="-50" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0024" x="618" y="960" width="290" height="276" frameX="-23" frameY="-44" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0025" x="313" y="1243" width="281" height="267" frameX="-32" frameY="-53" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0026" x="0" y="1513" width="300" height="247" frameX="-13" frameY="-73" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0027" x="1530" y="742" width="276" height="244" frameX="-37" frameY="-76" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0028" x="1530" y="986" width="268" height="230" frameX="-45" frameY="-90" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0029" x="866" y="1513" width="284" height="209" frameX="-29" frameY="-111" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0030" x="1150" y="1513" width="265" height="204" frameX="-48" frameY="-116" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0031" x="1415" y="1513" width="260" height="194" frameX="-53" frameY="-126" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0032" x="1820" y="569" width="274" height="181" frameX="-39" frameY="-139" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0033" x="1820" y="382" width="261" height="187" frameX="-52" frameY="-133" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0034" x="1820" y="192" width="260" height="190" frameX="-53" frameY="-130" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0035" x="1820" y="0" width="278" height="192" frameX="-35" frameY="-128" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0036" x="594" y="1513" width="272" height="210" frameX="-41" frameY="-110" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0037" x="1530" y="1216" width="275" height="224" frameX="-38" frameY="-96" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0038" x="300" y="1513" width="294" height="232" frameX="-19" frameY="-88" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0039" x="1530" y="251" width="288" height="247" frameX="-25" frameY="-73" frameWidth="320" frameHeight="320" />
+<SubTexture name="PicoJumpscare jumpscare0040" x="1530" y="0" width="290" height="251" frameX="-23" frameY="-69" frameWidth="320" frameHeight="320" />
+</TextureAtlas>
