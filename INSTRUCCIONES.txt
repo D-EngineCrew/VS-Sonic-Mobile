@@ -1,0 +1,30 @@
+VS SONIC - PORT A ANDROID
+=========================
+
+1) Pon el mod de PC dentro de la carpeta "mod" de este zip (con ZArchiver o
+   cualquier app de zips). Sirve cualquiera de estas formas:
+     - la carpeta del juego tal cual (la que tiene Sonic.exe, assets y mods/Sonic)
+     - los 7 zips vs_sonic_part1.zip ... vs_sonic_part7.zip, sin descomprimir
+     - los 7 zips ya descomprimidos
+   (Si la carpeta "mod" queda vacia, el script busca los 7 zips en Descargas.)
+
+2) En Termux escribe:
+
+   termux-setup-storage
+   cd ~ && unzip -o ~/storage/downloads/VS-Sonic-Mobile-Port.zip
+   bash ~/VS-Sonic-Mobile-Port/termux/subir_a_github.sh
+
+   (otro nombre de repositorio:  bash ~/VS-Sonic-Mobile-Port/termux/subir_a_github.sh MiNombre)
+   (solo armar y revisar, sin subir:  SOLO_ARMAR=1 bash ~/VS-Sonic-Mobile-Port/termux/subir_a_github.sh)
+
+3) El script:
+   - encuentra el mod y arma el proyecto (nada se pierde: lo de Windows va a pc_original/)
+   - crea el repositorio en D-EngineCrew y sube todo por partes
+   - si tu sesion de GitHub no tiene el permiso "workflow" te pide aceptarlo una vez
+   - al final sube el .yml y GitHub empieza a compilar el APK
+
+4) El APK sale en:  https://github.com/D-EngineCrew/VS-Sonic-Mobile/releases/tag/latest
+   (o en Actions > el ultimo "Build APK" > Artifacts)
+
+Si se corta el internet, vuelve a correr el paso 2: continua donde quedo.
+Al terminar puedes borrar ~/VS-Sonic-Mobile-Port y ~/VS-Sonic-Mobile para liberar espacio.

@@ -1,0 +1,43 @@
+-- MAIGO'S ROOM: the gallery room (images/menus/gallery/room) used as a stage.
+-- The room is fixed to the screen like a backdrop, so it doesn't slide when the camera moves.
+-- Character and camera positions are in stages/maigo-room.json (copied from trinity-encore).
+
+-- sized for the 820x720 window that data/maigo/maigoWindow.lua sets (like Trinity)
+local ROOM_SCALE = 3.25 -- how big the room is (the gallery uses 3.5)
+local ROOM_X = -6       -- room's left edge on screen
+local ROOM_Y = -4       -- room's top edge on screen (lower = shows more ceiling, higher = more floor)
+
+-- puts a gallery prop in the same spot it is in the gallery (x/y are in room pixels)
+local function addProp(tag, image, x, y, animated)
+	if animated then
+		makeAnimatedLuaSprite(tag, image, 0, 0)
+		addAnimationByPrefix(tag, 'main', animated, 15, false)
+		playAnim(tag, 'main', true)
+	else
+		makeLuaSprite(tag, image, 0, 0)
+	end
+	scaleObject(tag, ROOM_SCALE, ROOM_SCALE)
+	setProperty(tag..'.x', ROOM_X + x * ROOM_SCALE)
+	setProperty(tag..'.y', ROOM_Y + y * ROOM_SCALE)
+	setScrollFactor(tag, 0, 0)
+	setProperty(tag..'.antialiasing', false)
+	addLuaSprite(tag, false)
+end
+
+function onCreate()
+	-- the room itself (the ceiling cube spins, same as in the gallery)
+	makeAnimatedLuaSprite('maigoRoom', 'menus/gallery/room', 0, 0)
+	addAnimationByPrefix('maigoRoom', 'room', 'room', 15, true)
+	playAnim('maigoRoom', 'room', true)
+	scaleObject('maigoRoom', ROOM_SCALE, ROOM_SCALE)
+	setProperty('maigoRoom.x', ROOM_X)
+	setProperty('maigoRoom.y', ROOM_Y)
+	setScrollFactor('maigoRoom', 0, 0)
+	setProperty('maigoRoom.antialiasing', false)
+	addLuaSprite('maigoRoom', false)
+
+	-- the painting, monitor and discman, placed like in the gallery
+	addProp('maigoPainting', 'menus/gallery/painting', 169, 71)
+	addProp('maigoMonitor', 'menus/gallery/monitor', 130, 110, 'monitor')
+	addProp('maigoDiscman', 'menus/gallery/discman', 162, 129)
+end

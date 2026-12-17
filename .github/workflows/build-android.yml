@@ -1,0 +1,193 @@
+# VS Sonic - Android (APK) build
+# Runs by itself after every push to "main" and can also be started by hand (Actions > Build APK > Run workflow).
+# The APK is uploaded as an artifact AND to the "latest" release (easy to download from the phone).
+name: Build APK
+
+on:
+  workflow_dispatch:
+    inputs:
+      optimize_images:
+        description: 'Compress every PNG (lossless, same quality)'
+        type: boolean
+        default: true
+      optimize_videos:
+        description: 'Re-encode the cutscene videos (H.264, max 1280x720) to make the APK smaller'
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**.md'
+      - 'termux/**'
+      - 'pc_original/**'
+
+# a new push cancels the build that was still running
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: write
+
+env:
+  # every JavaScript action runs on Node.js 24
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+  HAXE_VERSION: 4.3.6
+  NDK_VERSION: 21.4.7075529 # r21e (what lime 8.1 + hxcpp 4.3 are tested with)
+
+jobs:
+  android:
+    name: Android (arm64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 1
+
+      - name: Setup Node.js 24
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android/sdk/ndk/2* /opt/ghc /usr/local/share/boost "$AGENT_TOOLSDIRECTORY/CodeQL" || true
+          df -h /
+
+      - name: Android SDK, build tools and NDK r21e
+        run: |
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" --install "platforms;android-33" "build-tools;33.0.2" "ndk;${NDK_VERSION}" > /dev/null
+          echo "ANDROID_NDK_ROOT=$ANDROID_HOME/ndk/${NDK_VERSION}" >> "$GITHUB_ENV"
+
+      - name: Install Haxe ${{ env.HAXE_VERSION }} + Neko
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq neko > /dev/null
+          curl -fsSL --retry 5 "https://github.com/HaxeFoundation/haxe/releases/download/${HAXE_VERSION}/haxe-${HAXE_VERSION}-linux64.tar.gz" -o haxe.tar.gz
+          mkdir -p "$HOME/haxe"
+          tar xzf haxe.tar.gz -C "$HOME/haxe" --strip-components=1
+          echo "$HOME/haxe" >> "$GITHUB_PATH"
+          echo "HAXE_STD_PATH=$HOME/haxe/std" >> "$GITHUB_ENV"
+          "$HOME/haxe/haxe" --version
+
+      - name: Haxe libraries (fixed versions)
+        run: |
+          set -e
+          haxelib setup "$HOME/haxelib"
+          get() { for i in 1 2 3 4; do haxelib --never install "$@" --quiet && return 0; echo "retry $i: $*"; sleep 10; done; return 1; }
+          # git libraries pinned to an exact commit (cloned by hand, then "haxelib dev")
+          getgit() {
+            local name=$1 url=$2 ref=$3 dir="$HOME/gitlibs/$1"
+            rm -rf "$dir"
+            for i in 1 2 3 4; do
+              if git clone --quiet "$url" "$dir" && git -C "$dir" checkout --quiet "$ref"; then
+                haxelib dev "$name" "$dir" && return 0
+              fi
+              echo "retry $i: $name"; rm -rf "$dir"; sleep 10
+            done
+            return 1
+          }
+
+          get hxcpp 4.3.2
+          get lime 8.1.3
+          get openfl 9.3.3
+          get flixel 5.6.2
+          get flixel-addons 3.2.2
+          get flixel-ui 2.6.1
+          get tjson 1.4.0
+          get hxvlc 2.1.4 || getgit hxvlc https://github.com/MAJigsaw77/hxvlc 9c7f395c508eecd13b9797cd6b715d10afdd6fb1
+          get SScript 7.7.0 || getgit SScript https://github.com/NothinCrew/SScript 8ff7a7b66ed6268f988ccb85950bcba0f78c812c
+          getgit flxanimate https://github.com/ShadowMario/flxanimate 6d11b11f65f822a2a2ad01018fa8bcea0437bf5a
+          getgit linc_luajit https://github.com/superpowers04/linc_luajit 633fcc051399afed6781dd60cbf30ed8c3fe2c5a
+          getgit extension-androidtools https://github.com/MAJigsaw77/extension-androidtools 34ed53e1621fafacc4f2ab4b5a5671c712c448e6
+
+          # SScript 7.7.0 asks questions the first time it compiles: answer them in advance (no big banner, no update check)
+          printf 'oy9:showMacrofy8:loopCosti25y10:includeAllfg' > "$HOME/settings.cocoa"
+
+          haxelib list
+
+      - name: Configure lime for Android
+        run: |
+          haxelib run lime config ANDROID_SDK "$ANDROID_HOME"
+          haxelib run lime config ANDROID_NDK_ROOT "$ANDROID_NDK_ROOT"
+          haxelib run lime config JAVA_HOME "$JAVA_HOME"
+          haxelib run lime config ANDROID_SETUP true
+
+      - name: Check the mod files are there
+        run: |
+          test -d mods/Sonic/states || { echo "::error::mods/Sonic is missing. Run termux/subir_a_github.sh again."; exit 1; }
+          test -f mods/Sonic/states/TitleState.hx || { echo "::error::mods/Sonic/states/TitleState.hx is missing."; exit 1; }
+          du -sh mods assets || true
+
+      - name: Optimize images (lossless)
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.optimize_images }}
+        run: |
+          sudo apt-get install -y -qq oxipng > /dev/null || { echo "oxipng not available, skipping"; exit 0; }
+          before=$(du -sb mods assets | awk '{s+=$1} END {print s}')
+          find mods assets -type f -name '*.png' -print0 | xargs -0 -r -P "$(nproc)" -n 16 oxipng -o 2 --strip safe -q || true
+          after=$(du -sb mods assets | awk '{s+=$1} END {print s}')
+          echo "PNG: $((before/1048576)) MB -> $((after/1048576)) MB"
+
+      - name: Optimize videos
+        if: ${{ github.event_name != 'workflow_dispatch' || inputs.optimize_videos }}
+        run: |
+          shopt -s nullglob
+          for v in mods/*/videos/*.mp4 assets/videos/*.mp4; do
+            tmp="${v%.mp4}.opt.mp4"
+            if ffmpeg -nostdin -loglevel error -y -i "$v" \
+                 -c:v libx264 -preset medium -crf 23 -profile:v high -level 4.1 -pix_fmt yuv420p \
+                 -vf "scale='min(1280,iw)':-2" -c:a aac -b:a 128k -movflags +faststart "$tmp"; then
+              if [ "$(stat -c%s "$tmp")" -lt "$(stat -c%s "$v")" ]; then
+                echo "$v: $(( $(stat -c%s "$v") / 1048576 )) MB -> $(( $(stat -c%s "$tmp") / 1048576 )) MB"
+                mv -f "$tmp" "$v"
+              else
+                rm -f "$tmp"
+              fi
+            else
+              rm -f "$tmp"
+              echo "could not re-encode $v (kept the original)"
+            fi
+          done
+
+      - name: Build APK
+        run: haxelib run lime build android -final -D NO_PRECOMPILED_HEADERS
+
+      - name: Find APK
+        id: apk
+        run: |
+          APK=$(ls export/release/android/bin/app/build/outputs/apk/release/*.apk 2>/dev/null | head -n 1)
+          if [ -z "$APK" ]; then APK=$(find export -name '*.apk' | head -n 1); fi
+          test -n "$APK" || { echo "::error::No APK was made"; exit 1; }
+          mkdir -p out
+          cp "$APK" "out/VS-Sonic-Mobile.apk"
+          ls -la out
+          echo "path=out/VS-Sonic-Mobile.apk" >> "$GITHUB_OUTPUT"
+
+      - name: Upload APK (artifact)
+        uses: actions/upload-artifact@v6
+        with:
+          name: VS-Sonic-Mobile-APK
+          path: ${{ steps.apk.outputs.path }}
+          compression-level: 0
+          if-no-files-found: error
+
+      - name: Upload APK (release "latest")
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest "${{ steps.apk.outputs.path }}" \
+            --title "VS Sonic Mobile (build ${{ github.run_number }})" \
+            --notes "APK built from commit ${{ github.sha }}. Install VS-Sonic-Mobile.apk on your phone." \
+            --latest

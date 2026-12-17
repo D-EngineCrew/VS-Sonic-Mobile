@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<TextureAtlas imagePath="vintage.png">
+	<!-- Created using the Spritesheet and XML generator -->
+	<!-- https://uncertainprod.github.io/FNF-Spritesheet-XML-generator-Web -->
+	<SubTexture name="loop0000" x="716" y="526" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+	<SubTexture name="loop0001" x="0" y="263" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+	<SubTexture name="loop0002" x="716" y="263" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+	<SubTexture name="loop0003" x="0" y="0" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+	<SubTexture name="loop0004" x="0" y="526" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+	<SubTexture name="loop0005" x="358" y="263" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+	<SubTexture name="loop0006" x="358" y="0" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+	<SubTexture name="loop0007" x="358" y="526" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+	<SubTexture name="loop0008" x="0" y="789" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+	<SubTexture name="loop0009" x="716" y="0" width="358" height="263" frameX="0" frameY="0" frameWidth="358" frameHeight="263"/>
+</TextureAtlas>

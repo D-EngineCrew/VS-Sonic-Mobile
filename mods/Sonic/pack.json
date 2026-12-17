@@ -1,0 +1,8 @@
+{
+	"name": "SONIC",
+	"description": "Are you ready?",
+	"restart":false,
+	"runsGlobally": true,
+	"color": [170, 0, 255],
+	"discordRPC": "1579315151692238909"
+}

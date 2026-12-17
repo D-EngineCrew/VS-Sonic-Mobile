@@ -1,0 +1,8 @@
+{
+	"name": "VHS effect",
+	"description": "i hate coding so much",
+	"restart": false,
+	"color": [175, 102, 206],
+	"runsGlobally": true,
+	"version": "1.0.1"
+}

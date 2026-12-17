@@ -7,7 +7,7 @@
 #      juego de PC tal cual, o los 7 zips), si no, los 7 zips en Descargas
 #   2. Arma el proyecto del APK: código del port + el mod completo (nada se pierde:
 #      lo que es solo de Windows va a la carpeta pc_original/)
-#   3. Crea el repositorio en tu cuenta (D-EngineCrew) y sube todo por partes
+#   3. Crea el repositorio en tu cuenta (D-EngineCrew) y prepara una sola subida
 #   4. Al final sube el workflow: GitHub Actions compila el APK solo
 #
 #  Uso (desde Termux):
@@ -16,7 +16,7 @@
 #     PARTS_DIR=/ruta/a/las/partes bash subir_a_github.sh
 #     SOLO_ARMAR=1 bash subir_a_github.sh     -> solo arma el proyecto (no sube)
 #     REARMAR=1 bash subir_a_github.sh        -> vuelve a armar el mod desde cero
-#     CHUNK_MB=10 bash subir_a_github.sh      -> envíos más chicos (internet lento)
+#     SUBIDA_UNICA=1 bash subir_a_github.sh   -> una sola subida (valor predeterminado)
 # =============================================================================
 
 set -u
@@ -26,7 +26,6 @@ EMAIL="dylanalvarezandre60@gmail.com"
 REPO="${1:-VS-Sonic-Mobile}"
 WORK="$HOME/$REPO"
 TMP="$HOME/.vssonic_tmp"
-CHUNK_MB="${CHUNK_MB:-20}"   # tamaño de cada envío; si GitHub corta (error 408) se achica solo
 MARK="$HOME/.vssonic_armado_$REPO"
 SSH_MARK="$HOME/.vssonic_usar_ssh"
 USING_SSH=0
@@ -178,7 +177,8 @@ fi
 fi   # YA_ARMADO
 
 # espacio libre (el mod + el historial de git necesitan ~1.6 GB)
-free_mb=$(df -m "$HOME" | awk 'NR==2 {print $4}')
+free_kb=$(df -k "$HOME" 2>/dev/null | awk 'NR==2 {print $4}')
+free_mb=$(( ${free_kb:-0} / 1024 ))
 if [ -n "$free_mb" ] && [ "$free_mb" -lt 1700 ]; then
 	c_warn "Solo tienes ${free_mb} MB libres. Se recomiendan ~1.7 GB. Continuo de todas formas..."
 fi
@@ -366,34 +366,6 @@ else
 	die "no hay conexión con GitHub. Cuando tengas internet vuelve a correr el script."
 fi
 
-fmt_size() { awk -v b="$1" 'BEGIN { if (b < 1048576) printf "%d KB", b / 1024; else printf "%.1f MB", b / 1048576 }'; }
-
-LIMIT=$((CHUNK_MB * 1048576))
-
-# a veces GitHub sí recibe todo aunque la conexión se corte al final
-pushed_anyway() {
-	[ "$(git ls-remote origin refs/heads/main 2> /dev/null | cut -f1)" = "$(git rev-parse HEAD 2> /dev/null)" ]
-}
-try_push() {
-	local i tries="$1"
-	for i in $(seq 1 "$tries"); do
-		git push -q -u origin main && return 0
-		pushed_anyway && return 0
-		if [ "$i" -lt "$tries" ]; then
-			c_warn "  el envío falló (intento $i/$tries), reintentando en 10 s..."
-			sleep 10
-		fi
-	done
-	return 1
-}
-# deshace el último commit (los archivos quedan como estaban)
-undo_commit() {
-	if git rev-parse -q --verify HEAD~1 > /dev/null; then
-		git reset -q HEAD~1
-	else
-		git update-ref -d HEAD && git read-tree --empty
-	fi
-}
 # HTTPS tiene límite de tiempo por envío (error 408). SSH no: se configura una sola vez.
 switch_to_ssh() {
 	SSH_TRIED=1
@@ -419,80 +391,58 @@ switch_to_ssh() {
 	fi
 	git remote set-url origin "git@github.com:$OWNER/$REPO.git"
 	USING_SSH=1
-	LIMIT=$((CHUNK_MB * 1048576))
 	touch "$SSH_MARK"
 	c_ok "SSH listo: sigo subiendo por ahí."
 	return 0
 }
-# commit + push de estos archivos; si GitHub corta, los manda en partes más chicas
-send_files() {
-	local label="$1"; shift
-	local n=$# size=0 f s half nl
-	[ "$n" -gt 0 ] || return 0
-	for f in "$@"; do
-		s=$(stat -c %s "$f" 2> /dev/null || echo 0)
-		size=$((size + s))
-	done
-	printf '%s\0' "$@" | git add --pathspec-from-file=- --pathspec-file-nul
-	git diff --cached --quiet && return 0
-	git commit -q -m "$label"
-	c_info "  subiendo $label - $(fmt_size $size)"
-	try_push 2 && return 0
-	undo_commit
-	git ls-remote origin > /dev/null 2>&1 \
-		|| die "se perdió la conexión con GitHub. Cuando tengas internet vuelve a correr el script: continúa donde quedó."
-	# primero: pasar a SSH (sin límite de tiempo por envío)
-	if [ "$USING_SSH" = 0 ] && [ "$SSH_TRIED" = 0 ] && switch_to_ssh; then
-		send_files "$label" "$@"
-		return 0
-	fi
-	if [ "$n" -gt 1 ]; then
-		# de aquí en adelante, envíos más chicos
-		nl=$((size / 2)); [ "$nl" -lt 1048576 ] && nl=1048576
-		[ "$LIMIT" -gt "$nl" ] && LIMIT=$nl
-		c_warn "  GitHub cortó el envío: lo divido en partes de ~$(fmt_size $LIMIT)"
-		half=$((n / 2))
-		send_files "$label.1" "${@:1:half}"
-		send_files "$label.2" "${@:half+1}"
-		return 0
-	fi
-	die "no se pudo subir $1. Prueba con WiFi y vuelve a correr el script: continúa donde quedó."
-}
-# arma tandas de ~LIMIT con los archivos de estas carpetas y las sube
-upload_paths() {
-	local label="$1"; shift
-	local batch=() size=0 part=1 f s
-	while IFS= read -r -d '' -u 3 f; do
-		s=$(stat -c %s "$f")
-		if [ ${#batch[@]} -gt 0 ] && [ $((size + s)) -gt "$LIMIT" ]; then
-			send_files "$label ($part)" "${batch[@]}"
-			part=$((part + 1)); batch=(); size=0
-		fi
-		batch+=("$f"); size=$((size + s))
-	done 3< <(find "$@" -type f -print0 2> /dev/null | sort -z)
-	[ ${#batch[@]} -gt 0 ] && send_files "$label ($part)" "${batch[@]}"
-	return 0
+# -----------------------------------------------------------------------------
+# 5. Subida unificada: un solo staging, un commit y un push.
+#    No divide el proyecto en tandas ni crea commits por carpetas.
+# -----------------------------------------------------------------------------
+c_info "Preparando una única subida de todo el proyecto..."
+git add -A || die "no se pudieron preparar los archivos"
+
+if git diff --cached --quiet; then
+    c_warn "No hay cambios nuevos para subir."
+else
+    total_files=$(git diff --cached --name-only | wc -l | tr -d ' ')
+    c_info "Archivos preparados: $total_files"
+    git commit -m "Android port: proyecto completo y workflow de compilación" \
+        || die "no se pudo crear el commit"
+fi
+
+# Un único envío. Se reintenta el mismo push completo; si HTTPS falla,
+# se cambia a SSH por el puerto 443 y se vuelve a intentar sin fragmentarlo.
+push_once() {
+    local attempt
+    for attempt in 1 2 3; do
+        if git push -u origin main; then
+            return 0
+        fi
+        # Comprueba si GitHub recibió el commit aunque la conexión se cortara
+        if [ "$(git ls-remote origin refs/heads/main 2>/dev/null | cut -f1)" = "$(git rev-parse HEAD 2>/dev/null)" ]; then
+            return 0
+        fi
+        if [ "$attempt" -lt 3 ]; then
+            c_warn "Falló la subida completa (intento $attempt/3). Reintentando en 12 segundos..."
+            sleep 12
+        fi
+    done
+    return 1
 }
 
-c_info "Subiendo (por partes, puede tardar según tu internet)..."
-
-# 1) el código del port (sin el workflow todavía, así no se compila a medias)
-upload_paths "Port: código fuente" source Project.xml hmm.json art key.keystore README.md LICENSE .gitattributes .gitignore hxformat.json termux overrides assets/vwindow assets/shared/mobile
-# 2) assets base
-upload_paths "Assets base" assets
-# 3) el mod, carpeta por carpeta
-for sub in mods/Sonic/*; do
-	[ -e "$sub" ] || continue
-	upload_paths "Mod: $(basename "$sub")" "$sub"
-done
-upload_paths "Mod: lista de mods" mods/modsList.txt
-# 4) lo que es solo de PC (exe, dll, plugins de VLC) - no va dentro del APK
-upload_paths "Archivos originales de PC" pc_original
-# 5) cualquier cosa que faltara (menos el workflow)
-mapfile -d '' rest < <(git ls-files -z --others --modified --exclude-standard -- . ':(exclude).github')
-[ ${#rest[@]} -gt 0 ] && send_files "Resto de archivos" "${rest[@]}"
-# 6) el workflow AL FINAL: este push empieza la compilación del APK
-upload_paths "GitHub Actions: compilar APK" .github
+if ! push_once; then
+    if [ "$USING_SSH" = 0 ] && [ "$SSH_TRIED" = 0 ]; then
+        c_warn "HTTPS no pudo completar la subida. Intentando cambiar a SSH por el puerto 443..."
+        if switch_to_ssh && push_once; then
+            :
+        else
+            die "no se pudo completar la subida única. Los archivos y el commit siguen guardados en $WORK; vuelve a ejecutar el script cuando la conexión sea estable."
+        fi
+    else
+        die "no se pudo completar la subida única. Los archivos y el commit siguen guardados en $WORK; vuelve a ejecutar el script cuando la conexión sea estable."
+    fi
+fi
 
 c_ok "=============================================="
 c_ok " ¡Listo! Todo está en https://github.com/$OWNER/$REPO"
