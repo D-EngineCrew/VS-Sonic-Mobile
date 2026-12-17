@@ -1,5 +1,10 @@
 package backend;
 
+#if sys
+import sys.FileSystem;
+import sys.io.File;
+#end
+
 /**
  * VS Sonic mobile port: script errors are not shown on screen by default
  * (Options > Mobile > Show Script Errors turns them back on).

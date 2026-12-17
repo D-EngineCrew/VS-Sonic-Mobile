@@ -1,5 +1,7 @@
 package mobile.backend;
 
+import backend.ClientPrefs;
+
 #if android
 import lime.app.Application;
 import android.content.Context as AndroidContext;

@@ -102,7 +102,8 @@ jobs:
           get hxcpp 4.3.2
           get lime 8.1.3
           get openfl 9.3.3
-          get flixel 5.6.2
+          getgit flixel https://github.com/HaxeFlixel/flixel 5.6.2
+          test -f "$HOME/gitlibs/flixel/flixel/util/FlxSignal.hx" || { echo "::error::HaxeFlixel 5.6.2 no contiene FlxSignal.hx"; exit 1; }
           get flixel-addons 3.2.2
           get flixel-ui 2.6.1
           get tjson 1.4.0
