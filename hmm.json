@@ -1,0 +1,16 @@
+{
+  "dependencies": [
+    { "name": "hxcpp", "type": "haxelib", "version": "4.3.2" },
+    { "name": "lime", "type": "haxelib", "version": "8.1.3" },
+    { "name": "openfl", "type": "haxelib", "version": "9.3.3" },
+    { "name": "flixel", "type": "haxelib", "version": "5.6.2" },
+    { "name": "flixel-addons", "type": "haxelib", "version": "3.2.2" },
+    { "name": "flixel-ui", "type": "haxelib", "version": "2.6.1" },
+    { "name": "tjson", "type": "haxelib", "version": "1.4.0" },
+    { "name": "SScript", "type": "haxelib", "version": "7.7.0" },
+    { "name": "hxvlc", "type": "haxelib", "version": "2.1.4" },
+    { "name": "flxanimate", "type": "git", "dir": null, "ref": "6d11b11f65f822a2a2ad01018fa8bcea0437bf5a", "url": "https://github.com/ShadowMario/flxanimate" },
+    { "name": "linc_luajit", "type": "git", "dir": null, "ref": "633fcc051399afed6781dd60cbf30ed8c3fe2c5a", "url": "https://github.com/superpowers04/linc_luajit" },
+    { "name": "extension-androidtools", "type": "git", "dir": null, "ref": "34ed53e1621fafacc4f2ab4b5a5671c712c448e6", "url": "https://github.com/MAJigsaw77/extension-androidtools" }
+  ]
+}

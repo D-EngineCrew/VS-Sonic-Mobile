@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<project>
+	<!-- _________________________ Application Settings _________________________ -->
+
+	<app title="VS Sonic" file="VSSonic" packageName="com.dengine.vssonic" package="com.dengine.vssonic" main="Main" version="1.0.0" company="D-EngineCrew" />
+
+	<!-- NOTE TO SELF: DISABLE THIS IF ISSUES ARE FOUND -->
+	<haxedef name="LINC_LUA_RELATIVE_DYNAMIC_LIB"/>
+
+	<app preloader="flixel.system.FlxPreloader" />
+	<set name="SWF_VERSION" value="11.8" />
+
+	<!-- ______________________ PSYCH ENGINE CUSTOMIZATION ______________________ -->
+
+	<define name="MODS_ALLOWED" if="desktop || mobile" />
+	<define name="HSCRIPT_ALLOWED" if="desktop || mobile" />
+	<define name="LUA_ALLOWED" if="desktop || mobile" unless="hl"/>
+	<define name="ACHIEVEMENTS_ALLOWED" />
+	<define name="DISCORD_ALLOWED" if="desktop" unless="hl"/>
+	<!-- VS Sonic fades to black before every song: no Psych loading screen (the PC build had none either) -->
+	<!-- <define name="LOADING_SCREEN_ALLOWED" /> -->
+	<!-- <define name="PSYCH_WATERMARKS"/> -->
+	<define name="VIDEOS_ALLOWED" if="desktop || mobile" unless="32bits || hl || NOVIDEO"/>
+	<define name="CUSTOM_SHADERS_ALLOWED" if="LUA_ALLOWED"/>
+
+	<!-- VS Sonic mobile port: simulated Windows window/desktop + on-screen controls -->
+	<define name="VIRTUAL_WINDOW" if="mobile" />
+	<define name="TOUCH_OVERLAY" if="mobile" />
+
+	<!-- ____________________________ Window Settings ___________________________ -->
+
+	<window width="1280" height="720" fps="" background="#000000" hardware="true" vsync="false" />
+	<window if="desktop" orientation="landscape" fullscreen="false" resizable="true" vsync="false"/>
+	<window if="mobile" orientation="landscape" fullscreen="true" resizable="false" allow-shaders="true" require-shaders="true" allow-high-dpi="true" />
+
+	<!-- _____________________________ Path Settings ____________________________ -->
+
+	<set name="BUILD_DIR" value="export/debug" if="debug" />
+	<set name="BUILD_DIR" value="export/release" unless="debug" />
+
+	<classpath name="source" />
+
+	<!-- __________________________ Game Assets & Etc. __________________________ -->
+
+	<define name="PRELOAD_ALL" unless="web" />
+	<define name="NO_PRELOAD_ALL" unless="PRELOAD_ALL"/>
+
+	<!-- Base engine assets (taken from the PC build of the mod) -->
+	<assets path="assets/fonts" />
+	<assets path="assets/shared" exclude="*.mp3" />
+	<assets path="assets/songs" library="songs" exclude="*.mp3" />
+	<assets path="assets/week_assets" library="week_assets" rename="assets" exclude="*.mp3" />
+	<assets path="assets/vwindow" />
+
+	<library name="songs" preload="true" />
+	<library name="week_assets" preload="true" />
+
+	<!-- The VS Sonic mod itself. It is copied to the phone storage on the first launch (CopyState) -->
+	<section if="MODS_ALLOWED">
+		<assets path="mods" rename="mods" embed="false" exclude="*.bak|*.mp3|desktop.ini|Thumbs.db" />
+	</section>
+
+	<!-- _______________________________ Libraries ______________________________ -->
+
+	<haxelib name="flixel" />
+	<haxelib name="flixel-ui" />
+	<haxelib name="flixel-addons" />
+
+	<haxelib name="linc_luajit" if="LUA_ALLOWED"/>
+	<haxelib name="SScript" if="HSCRIPT_ALLOWED"/>
+	<haxelib name="hxvlc" if="VIDEOS_ALLOWED"/>
+	<haxelib name="hxdiscord_rpc" if="DISCORD_ALLOWED"/>
+	<haxelib name="flxanimate" />
+	<haxelib name="tjson" />
+
+	<haxelib name="extension-androidtools" if="android" />
+
+	<haxedef name="DISCORD_DISABLE_IO_THREAD" if="hxdiscord_rpc" />
+	<haxedef name="NO_PRECOMPILED_HEADERS" if="linux" />
+
+	<!-- ______________________________ Haxedefines _____________________________ -->
+
+	<haxedef name="FLX_NO_FOCUS_LOST_SCREEN" />
+	<haxedef name="FLX_NO_DEBUG" unless="debug" />
+	<haxedef name="NAPE_RELEASE_BUILD" unless="debug" />
+	<haxedef name="no-deprecation-warnings" />
+
+	<!-- Keep crash logs readable -->
+	<haxedef name="HXCPP_CHECK_POINTER" />
+	<haxedef name="HXCPP_STACK_LINE" />
+	<haxedef name="HXCPP_STACK_TRACE" />
+
+	<!-- __________________________ Optimizations __________________________ -->
+
+	<!-- Release builds: let the Haxe static analyzer optimize the generated C++ -->
+	<haxedef name="analyzer-optimize" unless="debug" />
+
+	<!-- Avoid memory leaks with for loops in HScript -->
+	<haxedef name="loop_unroll_max_cost" value="25" />
+	<haxedef name="DISABLED_MACRO_SUPERLATIVE" />
+
+	<haxeflag name="--macro" value="allowPackage('flash')" />
+	<haxeflag name="--macro" value="macros.Keep.keepClasses()" />
+
+	<!-- ______________________________ Android ______________________________ -->
+
+	<section if="android">
+		<!-- 64-bit only: every phone from the last ~8 years, and it halves the build time -->
+		<architecture name="arm64" exclude="armv7" />
+
+		<certificate path="key.keystore" password="vssonicport" alias="vssonic" alias-password="vssonicport" unless="debug" />
+
+		<config:android minimum-sdk-version="21" target-sdk-version="33" build-tools-version="33.0.2" gradle-version="7.4.2" gradle-plugin="7.3.1" />
+		<config:android permission="android.permission.VIBRATE" />
+		<config:android permission="android.permission.WAKE_LOCK" />
+	</section>
+
+	<!-- _________________________________ Custom _______________________________ -->
+
+	<assets path='art/icon16.png' rename='icon.png' if="linux" />
+	<icon path="art/icon16.png" size='16'/>
+	<icon path="art/icon32.png" size='32'/>
+	<icon path="art/icon64.png" size='64'/>
+	<icon path="art/iconOG.png" />
+</project>

@@ -1,0 +1,5 @@
+export/
+.haxelib/
+*.log
+.DS_Store
+Thumbs.db
