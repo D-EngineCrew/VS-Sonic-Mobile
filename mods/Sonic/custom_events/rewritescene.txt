@@ -1,0 +1,2 @@
+Plays the rewrite cutscene video (videos/rewriteCutscene).
+Place it where the cutscene should start. No values needed.

@@ -1,0 +1,2 @@
+Plays the TGE cutscene video (videos/tgeCutscene).
+Place it where the cutscene should start. No values needed.
