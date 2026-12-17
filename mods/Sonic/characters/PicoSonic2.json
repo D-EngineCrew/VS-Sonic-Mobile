@@ -1,0 +1,80 @@
+{
+	"animations": [
+		{
+			"loop": true,
+			"offsets": [
+				-394,
+				-270
+			],
+			"anim": "idle",
+			"fps": 100,
+			"name": "PicoSonic2 idle",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				-394,
+				-270
+			],
+			"anim": "singLEFT",
+			"fps": 100,
+			"name": "PicoSonic2 left",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				-394,
+				-270
+			],
+			"anim": "singDOWN",
+			"fps": 100,
+			"name": "PicoSonic2 down",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				-394,
+				-270
+			],
+			"anim": "singUP",
+			"fps": 100,
+			"name": "PicoSonic2 up",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				-394,
+				-270
+			],
+			"anim": "singRIGHT",
+			"fps": 100,
+			"name": "PicoSonic2 right",
+			"indices": []
+		}
+	],
+	"vocals_file": "",
+	"no_antialiasing": true,
+	"image": "characters/PicoSonic2",
+	"position": [
+		-70,
+		10
+	],
+	"healthicon": "bf-model-icon",
+	"flip_x": true,
+	"healthbar_colors": [
+		240,
+		120,
+		30
+	],
+	"camera_position": [
+		140,
+		120
+	],
+	"sing_duration": 3,
+	"scale": 2.085,
+	"_editor_isPlayer": true
+}

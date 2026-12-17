@@ -1,0 +1,80 @@
+{
+	"animations": [
+		{
+			"loop": true,
+			"offsets": [
+				-387,
+				-317
+			],
+			"anim": "idle",
+			"fps": 30,
+			"name": "PicoMajin idle",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				-387,
+				-317
+			],
+			"anim": "singLEFT",
+			"fps": 30,
+			"name": "PicoMajin left",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				-387,
+				-317
+			],
+			"anim": "singDOWN",
+			"fps": 30,
+			"name": "PicoMajin down",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				-387,
+				-317
+			],
+			"anim": "singUP",
+			"fps": 30,
+			"name": "PicoMajin up",
+			"indices": []
+		},
+		{
+			"loop": false,
+			"offsets": [
+				-387,
+				-317
+			],
+			"anim": "singRIGHT",
+			"fps": 30,
+			"name": "PicoMajin right",
+			"indices": []
+		}
+	],
+	"vocals_file": "",
+	"no_antialiasing": true,
+	"image": "characters/PicoMajin",
+	"position": [
+		-90,
+		130
+	],
+	"healthicon": "bf-model-icon",
+	"flip_x": true,
+	"healthbar_colors": [
+		0,
+		116,
+		255
+	],
+	"camera_position": [
+		140,
+		80
+	],
+	"sing_duration": 3,
+	"scale": 2.9,
+	"_editor_isPlayer": true
+}

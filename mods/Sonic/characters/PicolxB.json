@@ -1,0 +1,80 @@
+{
+	"animations": [
+		{
+			"offsets": [
+				-540,
+				-401
+			],
+			"loop": true,
+			"fps": 30,
+			"anim": "idle",
+			"indices": [],
+			"name": "PicolxB idle"
+		},
+		{
+			"offsets": [
+				-540,
+				-401
+			],
+			"loop": false,
+			"fps": 30,
+			"anim": "singLEFT",
+			"indices": [],
+			"name": "PicolxB left"
+		},
+		{
+			"offsets": [
+				-540,
+				-401
+			],
+			"loop": false,
+			"fps": 30,
+			"anim": "singDOWN",
+			"indices": [],
+			"name": "PicolxB down"
+		},
+		{
+			"offsets": [
+				-540,
+				-401
+			],
+			"loop": false,
+			"fps": 30,
+			"anim": "singUP",
+			"indices": [],
+			"name": "PicolxB up"
+		},
+		{
+			"offsets": [
+				-540,
+				-401
+			],
+			"loop": false,
+			"fps": 30,
+			"anim": "singRIGHT",
+			"indices": [],
+			"name": "PicolxB right"
+		}
+	],
+	"vocals_file": "",
+	"no_antialiasing": true,
+	"image": "characters/PicolxB",
+	"position": [
+		-50,
+		250
+	],
+	"healthicon": "PicoX",
+	"flip_x": true,
+	"healthbar_colors": [
+		170,
+		30,
+		20
+	],
+	"camera_position": [
+		169,
+		190
+	],
+	"sing_duration": 3,
+	"scale": 3.1,
+	"_editor_isPlayer": true
+}
