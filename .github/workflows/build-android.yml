@@ -132,6 +132,16 @@ jobs:
           haxelib run lime config JAVA_HOME "$JAVA_HOME"
           haxelib run lime config ANDROID_SETUP true
 
+      - name: Give Gradle more memory
+        # Gradle starts with only 512 MB, and packing this mod's ~700 MB of assets into the APK
+        # runs out of memory (OutOfMemoryError in :app:packageRelease). The runner has 16 GB.
+        run: |
+          mkdir -p "$HOME/.gradle"
+          echo "org.gradle.jvmargs=-Xmx8g -XX:MaxMetaspaceSize=1g -XX:+UseParallelGC -Dfile.encoding=UTF-8" >> "$HOME/.gradle/gradle.properties"
+          echo "org.gradle.workers.max=2" >> "$HOME/.gradle/gradle.properties"
+          cat "$HOME/.gradle/gradle.properties"
+          free -h
+
       - name: Check the mod files are there
         run: |
           test -d mods/Sonic/states || { echo "::error::mods/Sonic is missing. Run termux/subir_a_github.sh again."; exit 1; }
