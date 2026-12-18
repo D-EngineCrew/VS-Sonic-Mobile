@@ -105,8 +105,9 @@
 	<!-- ______________________________ Android ______________________________ -->
 
 	<section if="android">
-		<!-- 64-bit only: every phone from the last ~8 years, and it halves the build time -->
-		<architecture name="arm64" exclude="armv7" />
+		<!-- One APK for 32-bit (armv7) and 64-bit (arm64) phones -->
+		<architecture name="armv7" />
+		<architecture name="arm64" />
 
 		<certificate path="key.keystore" password="vssonicport" alias="vssonic" alias-password="vssonicport" unless="debug" />
 
