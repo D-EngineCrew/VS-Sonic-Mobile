@@ -1,6 +1,8 @@
 package lime.utils;
 
+#if !macro
 import mobile.backend.SUtil;
+#end
 import haxe.Exception;
 import haxe.PosInfos;
 #if sys
@@ -39,6 +41,8 @@ class Log
 
 			// VS Sonic port: a shader that a phone GPU can't compile must not close the game
 			// (the effect is just skipped; the error goes to logs/)
+			// (#if !macro: lime's own macros also use this class, and they can't see the game code)
+			#if !macro
 			var lower:String = message.toLowerCase();
 			if (lower.indexOf('shader') >= 0 || lower.indexOf('glsl') >= 0 || lower.indexOf('compiling') >= 0)
 			{
@@ -46,6 +50,7 @@ class Log
 				println(message);
 				return;
 			}
+			#end
 
 			if (throwErrors)
 			{
@@ -61,7 +66,9 @@ class Log
 					trace('Couldn\'t save error message. (${e.message})', null);
 				#end
 
+				#if !macro
 				SUtil.showPopUp(message, 'Error!');
+				#end
 
 				#if js
 				if (FlxG.sound.music != null)
