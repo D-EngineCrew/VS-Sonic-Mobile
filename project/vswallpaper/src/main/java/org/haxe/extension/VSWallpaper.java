@@ -40,6 +40,12 @@ public class VSWallpaper extends Extension
 	static int pickMax = 1920;
 	/** 0 = nothing, 1 = picker open, 2 = picture saved, 3 = cancelled / failed */
 	static volatile int pickState = 0;
+	static String lastError = "";
+
+	public static String lastError()
+	{
+		return lastError == null ? "" : lastError;
+	}
 
 	public static int sdkVersion()
 	{
@@ -70,24 +76,52 @@ public class VSWallpaper extends Extension
 	/** Saves the current home screen wallpaper to `path` (JPEG). */
 	public static boolean saveWallpaper(String path, int maxSize)
 	{
+		lastError = "";
+		if (!canReadWallpaper())
+		{
+			lastError = "no permission (sdk " + Build.VERSION.SDK_INT + ")";
+			return false;
+		}
+		WallpaperManager wm = WallpaperManager.getInstance(mainContext);
+		// 1) the wallpaper file itself (best quality)
 		try
 		{
-			if (!canReadWallpaper())
-				return false;
-			WallpaperManager wm = WallpaperManager.getInstance(mainContext);
-			Drawable d = wm.getDrawable();
-			if (d == null)
-				return false;
-			Bitmap bmp = drawableToBitmap(d);
-			if (bmp == null)
-				return false;
-			return writeScaled(bmp, path, maxSize);
+			if (Build.VERSION.SDK_INT >= 24)
+			{
+				android.os.ParcelFileDescriptor pfd = wm.getWallpaperFile(WallpaperManager.FLAG_SYSTEM);
+				if (pfd != null)
+				{
+					Bitmap bmp = BitmapFactory.decodeFileDescriptor(pfd.getFileDescriptor());
+					pfd.close();
+					if (bmp != null && writeScaled(bmp, path, maxSize))
+						return true;
+				}
+			}
 		}
 		catch (Throwable e)
 		{
-			Log.e(TAG, "saveWallpaper: " + e);
-			return false;
+			lastError += "file: " + e + "\n";
 		}
+		// 2) the picture Android draws (also works for some live wallpapers' preview)
+		try
+		{
+			Drawable d = wm.getDrawable();
+			if (d == null)
+				d = wm.peekDrawable();
+			if (d != null)
+			{
+				Bitmap bmp = drawableToBitmap(d);
+				if (bmp != null && writeScaled(bmp, path, maxSize))
+					return true;
+			}
+			lastError += "drawable: none\n";
+		}
+		catch (Throwable e)
+		{
+			lastError += "drawable: " + e + "\n";
+		}
+		Log.e(TAG, "saveWallpaper failed: " + lastError);
+		return false;
 	}
 
 	/** Asks for the smallest permission that lets the game read the wallpaper on this Android version. */

@@ -38,6 +38,8 @@ class CustomState extends MusicBeatState
 
 	var scriptPath:String;
 	var errorText:FlxText;
+	/** the menu reads the mouse: taps stay clicks there (double tap = accept) */
+	var scriptUsesMouse:Bool = false;
 
 	public function new(?scriptPath:String)
 	{
@@ -76,6 +78,7 @@ class CustomState extends MusicBeatState
 		#end
 
 		var path:String = resolvePath(scriptPath);
+		backend.LastStep.mark('Menu: ' + scriptPath);
 
 		#if HSCRIPT_ALLOWED
 		if (path != null)
@@ -114,7 +117,11 @@ class CustomState extends MusicBeatState
 					hscript = null;
 				}
 				else
+				{
 					trace('initialized hscript interp successfully: $path');
+					@:privateAccess var code:String = hscript.script;
+					scriptUsesMouse = code != null && (code.indexOf('FlxG.mouse.justPressed') >= 0 || code.indexOf('mouse.overlaps') >= 0);
+				}
 			}
 			catch (e:Dynamic)
 			{
@@ -184,7 +191,11 @@ class CustomState extends MusicBeatState
 	{
 		#if TOUCH_OVERLAY
 		// scripted menus: arrows + A + B on screen (the mouse/touch parts of the menus keep working too)
-		if (subState == null) mobile.TouchOverlay.requestMenuPad();
+		if (subState == null)
+		{
+			mobile.TouchOverlay.requestMenuPad();
+			if (scriptUsesMouse) mobile.TouchOverlay.useTapsAsClicks();
+		}
 		#end
 
 		callOnHScript('onUpdate', [elapsed]);

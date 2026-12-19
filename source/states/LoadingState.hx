@@ -275,19 +275,17 @@ class LoadingState extends MusicBeatState
 
 		Paths.setCurrentLevel(directory);
 		trace('Setting asset folder to ' + directory);
+		backend.LastStep.mark('Cargando: ' + Type.getClassName(Type.getClass(target)) + ' (' + directory + ')');
 
 		// VS Sonic mobile port: the mod's menus open songs (and editors) without preparing anything first.
-		// Waiting for a preload that was never started froze the game forever.
+		// Waiting for a preload that was never started froze the game forever, and preloading
+		// everything at once in background threads is too heavy for a phone: the song (PlayState)
+		// simply loads its files itself, like a normal state.
 		if (!preparing)
 		{
-			if (Std.isOfType(target, PlayState) && PlayState.SONG != null)
-				prepareToSong();
-			else
-			{
-				if (stopMusic && FlxG.sound.music != null)
-					FlxG.sound.music.stop();
-				return target;
-			}
+			if (stopMusic && FlxG.sound.music != null)
+				FlxG.sound.music.stop();
+			return target;
 		}
 
 		if(intrusive)

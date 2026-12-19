@@ -31,6 +31,7 @@ class PhoneWallpaper
 	static var _pick:Dynamic;
 	static var _status:Dynamic;
 	static var _sdk:Dynamic;
+	static var _err:Dynamic;
 
 	static function jni(name:String, sig:String):Dynamic
 	{
@@ -146,6 +147,20 @@ class PhoneWallpaper
 		catch (e:Dynamic) {}
 		#end
 		return 3;
+	}
+
+	/** Why the last read failed (for logs/fondo_error.txt). */
+	public static function lastError():String
+	{
+		#if android
+		if (_err == null) _err = jni('lastError', '()Ljava/lang/String;');
+		try
+		{
+			if (_err != null) return Std.string(_err());
+		}
+		catch (e:Dynamic) {}
+		#end
+		return '';
 	}
 
 	/** Name of the setting the player has to turn on, for the message on screen. */

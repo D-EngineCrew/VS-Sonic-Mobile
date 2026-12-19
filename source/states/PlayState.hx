@@ -317,6 +317,7 @@ class PlayState extends MusicBeatState
 
 	override public function create()
 	{
+		backend.LastStep.mark('Cancion: entrando (' + (SONG != null ? SONG.song : '?') + ')');
 		//trace('Playback Rate: ' + playbackRate);
 		Paths.clearStoredMemory();
 
@@ -490,6 +491,7 @@ class PlayState extends MusicBeatState
 		// STAGE SCRIPTS
 		#if LUA_ALLOWED
 		startLuasNamed('stages/' + curStage + '.lua');
+		backend.LastStep.mark('Cancion: escenario ' + curStage + ' listo');
 		#end
 
 		#if HSCRIPT_ALLOWED
@@ -507,11 +509,13 @@ class PlayState extends MusicBeatState
 		}
 
 		dad = new Character(0, 0, SONG.player2);
+		backend.LastStep.mark('Cancion: rival ' + SONG.player2 + ' cargado');
 		startCharacterPos(dad, true);
 		dadGroup.add(dad);
 		startCharacterScripts(dad.curCharacter);
 
 		boyfriend = new Character(0, 0, SONG.player1, true);
+		backend.LastStep.mark('Cancion: jugador ' + SONG.player1 + ' cargado');
 		startCharacterPos(boyfriend);
 		boyfriendGroup.add(boyfriend);
 		startCharacterScripts(boyfriend.curCharacter);
@@ -574,6 +578,7 @@ class PlayState extends MusicBeatState
 		playerStrums = new FlxTypedGroup<StrumNote>();
 
 		generateSong(SONG.song);
+		backend.LastStep.mark('Cancion: notas y musica cargadas');
 
 		noteGroup.add(grpNoteSplashes);
 
@@ -699,6 +704,7 @@ class PlayState extends MusicBeatState
 		resetRPC();
 
 		callOnScripts('onCreatePost');
+		backend.LastStep.mark('Cancion: scripts listos (onCreatePost)');
 
 		cacheCountdown();
 		cachePopUpScore();
@@ -1004,6 +1010,7 @@ class PlayState extends MusicBeatState
 
 	public function startCountdown()
 	{
+		backend.LastStep.mark('Cancion: cuenta regresiva');
 		if(startedCountdown) {
 			callOnScripts('onStartCountdown');
 			return false;
@@ -3370,6 +3377,7 @@ class PlayState extends MusicBeatState
 	#if LUA_ALLOWED
 	public function startLuasNamed(luaFile:String)
 	{
+		backend.LastStep.mark('Script: ' + luaFile);
 		#if MODS_ALLOWED
 		var luaToLoad:String = Paths.modFolders(luaFile);
 		if(!FileSystem.exists(luaToLoad))
@@ -3414,6 +3422,7 @@ class PlayState extends MusicBeatState
 
 	public function initHScript(file:String)
 	{
+		backend.LastStep.mark('HScript: ' + file);
 		try
 		{
 			var newScript:HScript = new HScript(null, file);

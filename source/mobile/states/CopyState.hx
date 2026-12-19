@@ -163,6 +163,7 @@ class CopyState extends MusicBeatState
 		#end
 		// the copy used a lot of memory
 		Paths.clearUnusedMemory();
+		Paths.resetCaseIndex();
 		states.CustomState.customStateScriptName = 'states/TitleState';
 		MusicBeatState.switchState(new states.CustomState());
 	}

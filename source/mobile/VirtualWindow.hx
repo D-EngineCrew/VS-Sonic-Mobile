@@ -728,6 +728,7 @@ class VirtualWindow
 
 		// start button (4 squares)
 		var sx:Float = startX + slot / 2;
+		startButtonCenterX = sx;
 		var q:Float = iconSize * 0.46;
 		g.beginFill(0x3BA6F6);
 		g.drawRect(sx - q - s, cy - q - s, q, q);
@@ -786,6 +787,7 @@ class VirtualWindow
 	}
 
 	static var appTaskbarCenterX:Float = 0;
+	static var startButtonCenterX:Float = -1000;
 
 	// =====================================================================
 	// Touch handling for the window chrome (called by TouchOverlay first)
@@ -885,6 +887,13 @@ class VirtualWindow
 		// taskbar
 		if (!taskbarHidden && py >= stage.stageHeight - TASKBAR_HEIGHT * s - 8 * s)
 		{
+			// Start button: choose the desktop wallpaper (not during songs)
+			if (PhoneWallpaper.supported && !TouchOverlay.isShown('LANE0') && Math.abs(px - startButtonCenterX) <= 22 * s)
+			{
+				playClick();
+				showWallpaperDialog();
+				return true;
+			}
 			if (Math.abs(px - appTaskbarCenterX) <= 22 * s)
 			{
 				instance.minimized = !instance._minimized;
@@ -904,22 +913,9 @@ class VirtualWindow
 			return true; // nothing else to touch while minimized
 		}
 
-		// double tap on the empty desktop (not in songs): choose the wallpaper again
-		if (PhoneWallpaper.supported && !TouchOverlay.isShown('LANE0') && !onWindow(px, py))
-		{
-			var now:Float = haxe.Timer.stamp();
-			if (now - lastDesktopTap < 0.35)
-			{
-				lastDesktopTap = 0;
-				showWallpaperDialog();
-				return true;
-			}
-			lastDesktopTap = now;
-		}
 		return false;
 	}
 
-	static var lastDesktopTap:Float = 0;
 
 	/** true if the point (phone pixels) is on the window or its title bar */
 	static function onWindow(px:Float, py:Float):Bool
@@ -1007,10 +1003,11 @@ class VirtualWindow
 			return {title: 'VS Sonic', text: '¿Quieres cerrar VS Sonic?', buttons: ['Cerrar', 'Cancelar']};
 		if (wallpaperDialogOpen)
 		{
-			var perm = PhoneWallpaper.permissionName();
+			var perm = PhoneWallpaper.canRead() ? '' : PhoneWallpaper.permissionName();
 			var text = 'El escritorio puede usar el fondo de pantalla de tu teléfono.';
 			if (perm != '')
-				text += ' Para leerlo, Android pide el permiso ' + perm + '. Si prefieres no darlo, elige una imagen de tu galería (no pide permisos).';
+				text += ' Para leerlo, Android pide el permiso ' + perm + ' (solo una vez). Si prefieres no darlo, elige una imagen de tu galería (no pide permisos).';
+			text += ' Puedes cambiarlo cuando quieras con el botón de Inicio de la barra de tareas.';
 			return {title: 'Fondo de pantalla', text: text, buttons: [perm != '' ? 'Dar permiso' : 'Usar mi fondo', 'Elegir imagen', 'Usar el de Windows']};
 		}
 		if (alertQueue.length > 0)
@@ -1034,7 +1031,10 @@ class VirtualWindow
 			{
 				case 0:
 					if (PhoneWallpaper.canRead())
-						useRealWallpaper(true);
+					{
+						setWallpaperChoice('real');
+						if (!useRealWallpaper(true)) wallpaperReadFailed();
+					}
 					else
 					{
 						// the permission page opens; when the player comes back the wallpaper is read
@@ -1245,12 +1245,35 @@ class VirtualWindow
 			case 'picture':
 				if (!loadWallpaperFile(PhoneWallpaper.PICKED_FILE)) showWallpaperDialog();
 			case 'real':
-				if (PhoneWallpaper.canRead()) useRealWallpaper(false);
-				else if (!loadWallpaperFile(PhoneWallpaper.REAL_FILE)) showWallpaperDialog();
+				// the permission was given before: never ask again (the Start button opens the choice)
+				if (phoneWallpaper == null && PhoneWallpaper.canRead()) useRealWallpaper(false);
+				if (phoneWallpaper == null) loadWallpaperFile(PhoneWallpaper.REAL_FILE);
 			default: // 'ask'
-				if (PhoneWallpaper.canRead() && useRealWallpaper(true)) return;
+				if (PhoneWallpaper.canRead())
+				{
+					// already allowed (for example in the phone settings): nothing to ask
+					setWallpaperChoice('real');
+					if (phoneWallpaper == null) useRealWallpaper(false);
+					return;
+				}
 				showWallpaperDialog();
 		}
+	}
+
+	/** The permission is there but Android gave no picture (a live wallpaper, for example). */
+	static function wallpaperReadFailed()
+	{
+		var err:String = PhoneWallpaper.lastError();
+		#if sys
+		try
+		{
+			if (!sys.FileSystem.exists('logs')) sys.FileSystem.createDirectory('logs');
+			sys.io.File.saveContent('logs/fondo_error.txt', err);
+		}
+		catch (e:Dynamic) {}
+		#end
+		instance.alert('No pude leer tu fondo de pantalla (si es un fondo animado, Android no lo da). '
+			+ 'Toca el botón de Inicio de la barra de tareas y elige "Elegir imagen" para usar una foto.', 'Fondo de pantalla');
 	}
 
 	static function clearPhoneWallpaper()
@@ -1327,8 +1350,10 @@ class VirtualWindow
 				permissionCheckTimer = 0;
 				if (PhoneWallpaper.canRead())
 				{
+					// the permission is given: remember it, it is not asked again
 					waitingForPermission = false;
-					useRealWallpaper(true);
+					setWallpaperChoice('real');
+					if (!useRealWallpaper(true)) wallpaperReadFailed();
 				}
 			}
 		}

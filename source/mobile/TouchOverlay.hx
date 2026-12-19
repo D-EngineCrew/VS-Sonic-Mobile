@@ -24,6 +24,12 @@ import openfl.ui.MultitouchInputMode;
  * Buttons that nobody asked for during the last frames disappear by themselves.
  *
  * Keys: UP DOWN LEFT RIGHT (+ UP2...), A B C X Y Z E S D F G..., P (pause), LANE0..LANE3
+ *
+ * Menus have NO buttons on screen: the whole screen is the controller.
+ *    tap = A (accept)          swipe up / down / left / right = arrows
+ *    phone "back" button or back gesture = B (and pause during songs)
+ * Menus whose script uses the mouse (gallery, credits...) get taps as clicks, and a double tap = A.
+ * Only unusual keys that a menu asks for (C, X, Y...) still get a small button.
  */
 class TouchOverlay extends Sprite
 {
@@ -40,6 +46,15 @@ class TouchOverlay extends Sprite
 	static var touchOwner:Map<Int, String> = new Map();
 	static var frame:Int = 0;
 	static var mouseBlocked:Bool = false;
+
+	// gestures (menus): touch id -> where/when it started
+	static var gestureStart:Map<Int, Array<Float>> = new Map();
+	static var lastTapTime:Float = 0;
+	/** set every frame by the state: taps are mouse clicks there (double tap = A) */
+	public static var tapsAreClicks:Bool = false;
+	static var tapsAreClicksFrame:Int = -10;
+	/** these keys are never drawn: they come from gestures / the back button */
+	static final GESTURE_KEYS:Array<String> = ['UP', 'DOWN', 'LEFT', 'RIGHT', 'A', 'B', 'P'];
 
 	static final DPAD:Array<String> = ['UP', 'DOWN', 'LEFT', 'RIGHT'];
 	static final DPAD2:Array<String> = ['UP2', 'DOWN2', 'LEFT2', 'RIGHT2'];
@@ -113,6 +128,27 @@ class TouchOverlay extends Sprite
 	public static function isShown(key:String):Bool
 		return instance != null && instance.visibleKeys.contains(key);
 
+	/** The current menu reads the mouse (taps go to it as clicks, double tap = A). Call every frame. */
+	public static function useTapsAsClicks()
+	{
+		tapsAreClicks = true;
+		tapsAreClicksFrame = frame;
+	}
+
+	/** menus: true while gestures replace the arrows / A / B */
+	static function gesturesOn():Bool
+	{
+		var o = instance;
+		return o != null && !o.lanesMode && (o.visibleKeys.contains('A') || o.visibleKeys.contains('UP'));
+	}
+
+	/** A key pressed and released at once (it is "just pressed" for one frame). */
+	static function pulse(key:String)
+	{
+		press(key);
+		pendingRelease.set(key, true);
+	}
+
 	// =====================================================================
 	// State reading
 	// =====================================================================
@@ -154,6 +190,10 @@ class TouchOverlay extends Sprite
 			default: null;
 		}
 		if (key == null) return false;
+		#if android
+		// the phone's back button / back gesture
+		if (key == 'B' && mode == 1 && FlxG.android.justReleased.BACK) return true;
+		#end
 		if (key.startsWith('LANE') && mode != 0) return false;
 		return switch (mode)
 		{
@@ -250,7 +290,7 @@ class TouchOverlay extends Sprite
 		// small buttons first (pause etc. sit on top of the lanes)
 		for (key in o.visibleKeys)
 		{
-			if (key.startsWith('LANE')) continue;
+			if (key.startsWith('LANE') || GESTURE_KEYS.contains(key)) continue;
 			var r = o.layout.get(key);
 			if (r != null && r.contains(x, y)) return key;
 		}
@@ -287,6 +327,8 @@ class TouchOverlay extends Sprite
 			return;
 		}
 		touchOwner.set(e.touchPointID, '#');
+		if (gesturesOn())
+			gestureStart.set(e.touchPointID, [e.stageX, e.stageY, haxe.Timer.stamp()]);
 	}
 
 	static function onTouchMove(e:TouchEvent)
@@ -315,10 +357,54 @@ class TouchOverlay extends Sprite
 	{
 		var owner = touchOwner.get(e.touchPointID);
 		touchOwner.remove(e.touchPointID);
+		if (owner == '#') endGesture(e);
 		if (owner == null || owner == '#') return;
 		e.stopImmediatePropagation();
 		if (owner != '') release(owner);
 		else VirtualWindow.handleTouchEnd();
+	}
+
+	/** A finger that was not on a button was lifted: tap = A, swipe = arrow. */
+	static function endGesture(e:TouchEvent)
+	{
+		var st = gestureStart.get(e.touchPointID);
+		gestureStart.remove(e.touchPointID);
+		if (st == null || !gesturesOn()) return;
+
+		var dx:Float = e.stageX - st[0];
+		var dy:Float = e.stageY - st[1];
+		var dt:Float = haxe.Timer.stamp() - st[2];
+		var unit:Float = Lib.current.stage.stageHeight / 720;
+		var dist:Float = Math.sqrt(dx * dx + dy * dy);
+
+		if (dist >= 45 * unit && dt < 1.2)
+		{
+			// swipe
+			if (Math.abs(dx) > Math.abs(dy))
+				pulse(dx > 0 ? 'RIGHT' : 'LEFT');
+			else
+				pulse(dy > 0 ? 'DOWN' : 'UP');
+			lastTapTime = 0;
+			return;
+		}
+		if (dist < 25 * unit && dt < 0.6)
+		{
+			// tap
+			var clicks:Bool = tapsAreClicks && frame - tapsAreClicksFrame <= 3;
+			if (!clicks)
+				pulse('A');
+			else
+			{
+				var now:Float = haxe.Timer.stamp();
+				if (now - lastTapTime < 0.35)
+				{
+					lastTapTime = 0;
+					pulse('A');
+				}
+				else
+					lastTapTime = now;
+			}
+		}
 	}
 
 	/** Mouse events that SDL makes from the first finger: block them when that finger is on our stuff. */
@@ -402,9 +488,8 @@ class TouchOverlay extends Sprite
 		var gap:Float = 8 * unit;
 		var margin:Float = 26 * unit;
 
-		// D-pad (bottom left)
+		// D-pad: not drawn any more (swipes), kept here only for the old layout code
 		var hasDpad = false;
-		for (k in DPAD) if (visibleKeys.contains(k)) hasDpad = true;
 		if (hasDpad)
 		{
 			var cx:Float = margin + size * 1.5 + gap;
@@ -430,7 +515,7 @@ class TouchOverlay extends Sprite
 		// action buttons (bottom right, right to left, two rows)
 		var actions:Array<String> = [];
 		for (k in visibleKeys)
-			if (!DPAD.contains(k) && !DPAD2.contains(k) && !k.startsWith('LANE') && k != 'P') actions.push(k);
+			if (!DPAD.contains(k) && !DPAD2.contains(k) && !k.startsWith('LANE') && !GESTURE_KEYS.contains(k)) actions.push(k);
 		// A rightmost, then B, C...
 		actions.sort(function(a, b) return a < b ? -1 : (a > b ? 1 : 0));
 		var perRow:Int = 4;
@@ -443,8 +528,8 @@ class TouchOverlay extends Sprite
 			layout.set(actions[i], new ButtonRect(bx, by, size, size));
 		}
 
-		// pause (top right, small)
-		if (visibleKeys.contains('P'))
+		// pause: the phone's back button (no button on screen)
+		if (false)
 		{
 			var ps:Float = 64 * unit;
 			layout.set('P', new ButtonRect(sw - ps - 16 * unit, 16 * unit + (VirtualWindow.enabled && !VirtualWindow.userFullscreen ? 0 : 18 * unit), ps, ps));
@@ -498,31 +583,28 @@ class TouchOverlay extends Sprite
 		var sw:Float = stage.stageWidth;
 		var sh:Float = stage.stageHeight;
 
-		// hitbox lanes: thin coloured hints at the edges, flash on press
+		// hitbox lanes: always half visible (see-through colour + border), brighter while pressed
 		if (lanesMode)
 		{
 			var w:Float = sw / 4;
+			var base:Float = Math.max(0.08, Math.min(0.2, alpha * 0.25));
 			for (i in 0...4)
 			{
 				var held = pressed(LANES[i]);
-				var a:Float = (held ? 0.32 : 0.0) + flash[i] * 0.2;
-				if (ClientPrefs.data.hitboxHints) a += 0.07;
-				a *= Math.max(0.35, alpha * 1.6);
-				if (a > 0.003)
-				{
-					g.beginFill(LANE_COLORS[i], a);
-					g.drawRect(i * w, 0, w, sh);
-					g.endFill();
-				}
-				// edge hint
-				g.beginFill(LANE_COLORS[i], Math.min(1, alpha * 1.4));
-				g.drawRect(i * w + 2, sh - 6, w - 4, 6);
+				var a:Float = base + (held ? 0.22 : 0.0) + flash[i] * 0.15;
+				g.beginFill(LANE_COLORS[i], Math.min(0.6, a));
+				g.drawRect(i * w, 0, w, sh);
 				g.endFill();
+				// soft border so the 4 zones are easy to see
+				g.lineStyle(Math.max(2, sh / 360), LANE_COLORS[i], Math.min(0.7, base * 2.5 + (held ? 0.3 : 0)));
+				g.drawRect(i * w + 1, 1, w - 2, sh - 2);
+				g.lineStyle();
 			}
 		}
 
 		for (key in visibleKeys)
 		{
+			if (GESTURE_KEYS.contains(key)) continue;
 			var r = layout.get(key);
 			if (r == null) continue;
 			var held = pressed(key);

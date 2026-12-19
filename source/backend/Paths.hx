@@ -130,13 +130,93 @@ class Paths
 	inline static function getLibraryPathForce(file:String, library:String, ?level:String)
 	{
 		if(level == null) level = library;
-		var returnPath = '$library:assets/$level/$file';
+		var returnPath = fixCase('$library:assets/$level/$file');
 		return returnPath;
 	}
 
 	inline public static function getSharedPath(file:String = '')
 	{
-		return 'assets/shared/$file';
+		return fixCase('assets/shared/$file');
+	}
+
+	/*
+	 * VS Sonic mobile port: the mod was made on Windows, where file names don't care about upper/lower case.
+	 * Its scripts ask for "freakyMenu" while the file is "FreakyMenu.ogg", "firstDeath" for "FirstDeath.ogg",
+	 * "majincutscene" for "majinCutscene.mp4"... On a phone those files were simply "not found"
+	 * (no menu music, missing sounds/videos/images). When a path doesn't exist, the real name is looked up.
+	 */
+	/** Forget the file list (after the game files were copied again). */
+	public static function resetCaseIndex()
+	{
+		#if (sys && !windows) caseIndex = null; #end
+	}
+
+	#if (sys && !windows)
+	static var caseIndex:Map<String, String> = null;
+	static var cwdCache:String = null;
+
+	static function buildCaseIndex()
+	{
+		caseIndex = new Map();
+		for (root in ['assets', 'mods'])
+			indexFolder(root);
+	}
+
+	static function indexFolder(dir:String)
+	{
+		if (!FileSystem.exists(dir) || !FileSystem.isDirectory(dir)) return;
+		caseIndex.set(dir.toLowerCase(), dir);
+		for (name in FileSystem.readDirectory(dir))
+		{
+			var full = dir + '/' + name;
+			if (FileSystem.isDirectory(full))
+				indexFolder(full);
+			else
+				caseIndex.set(full.toLowerCase(), full);
+		}
+	}
+	#end
+
+	public static function fixCase(path:String):String
+	{
+		#if (sys && !windows)
+		if (path == null || path.length == 0) return path;
+		try
+		{
+			// "library:assets/..." ids
+			var lib:String = '';
+			var rest:String = path;
+			var colon:Int = path.indexOf(':');
+			if (colon > 0 && colon < 16 && path.charAt(0) != '/')
+			{
+				lib = path.substr(0, colon + 1);
+				rest = path.substr(colon + 1);
+			}
+			if (FileSystem.exists(rest)) return path;
+
+			// absolute paths that start with the game folder
+			var prefix:String = '';
+			if (cwdCache == null) cwdCache = haxe.io.Path.addTrailingSlash(Sys.getCwd());
+			if (StringTools.startsWith(rest, cwdCache))
+			{
+				prefix = cwdCache;
+				rest = rest.substr(cwdCache.length);
+			}
+			var slash:String = '';
+			if (StringTools.endsWith(rest, '/'))
+			{
+				slash = '/';
+				rest = rest.substr(0, rest.length - 1);
+			}
+			if (!StringTools.startsWith(rest, 'assets') && !StringTools.startsWith(rest, 'mods')) return path;
+
+			if (caseIndex == null) buildCaseIndex();
+			var real:String = caseIndex.get(rest.toLowerCase());
+			if (real != null) return lib + prefix + real + slash;
+		}
+		catch (e:Dynamic) {}
+		#end
+		return path;
 	}
 
 	inline static public function txt(key:String, ?library:String)
@@ -543,7 +623,7 @@ class Paths
 
 	#if MODS_ALLOWED
 	inline static public function mods(key:String = '') {
-		return #if mobile Sys.getCwd() + #end ('mods/' + key);
+		return fixCase(#if mobile Sys.getCwd() + #end ('mods/' + key));
 	}
 
 	inline static public function modsFont(key:String) {
@@ -605,7 +685,7 @@ class Paths
 			if(FileSystem.exists(fileToCheck))
 				return fileToCheck;
 		}
-		return #if mobile Sys.getCwd() + #end ('mods/' + key);
+		return fixCase(#if mobile Sys.getCwd() + #end ('mods/' + key));
 	}
 	#end
 

@@ -62,6 +62,7 @@ class Main extends Sprite
         } catch (e:Dynamic) {}
         #end
 		mobile.backend.CrashHandler.init();
+		backend.LastStep.mark('Juego abierto');
 
 		#if windows
 		@:functionCode("

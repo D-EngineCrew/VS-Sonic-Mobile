@@ -59,6 +59,7 @@ class FunkinLua {
 	public static var customFunctions:Map<String, Dynamic> = new Map<String, Dynamic>();
 
 	public function new(scriptName:String) {
+		backend.LastStep.mark('Lua: ' + scriptName);
 		#if LUA_ALLOWED
 		var times:Float = Date.now().getTime();
 		lua = LuaL.newstate();
