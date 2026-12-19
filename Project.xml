@@ -114,6 +114,10 @@
 		<config:android minimum-sdk-version="21" target-sdk-version="33" build-tools-version="33.0.2" gradle-version="7.4.2" gradle-plugin="7.3.1" />
 		<config:android permission="android.permission.VIBRATE" />
 		<config:android permission="android.permission.WAKE_LOCK" />
+
+		<!-- reads the phone wallpaper for the simulated Windows desktop (mobile.backend.PhoneWallpaper) -->
+		<dependency name="vswallpaper" path="project/vswallpaper" />
+		<config:android extension="org.haxe.extension.VSWallpaper" />
 	</section>
 
 	<!-- _________________________________ Custom _______________________________ -->

@@ -93,6 +93,7 @@ import states.TitleState;
 
 	// ---- VS Sonic mobile port ----
 	public var vwFullscreen:Bool = false; // simulated window: fullscreen (true) or windowed (false)
+	public var phoneWallpaper:String = "ask"; // simulated desktop wallpaper: "ask", "real" (the phone one), "picture" (picked) or "windows"
 	public var showScriptErrors:Bool = false; // script errors on screen (hidden by default)
 	public var hitboxHints:Bool = true; // coloured hints on the hitbox lanes
 }

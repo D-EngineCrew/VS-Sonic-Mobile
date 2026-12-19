@@ -327,6 +327,11 @@ class HScript extends SScript
         set('addBehindBF', PlayState.instance.addBehindBF);
         setSpecialObject(PlayState.instance, false, PlayState.instance.instancesExclude);
         }
+        else if (Std.isOfType(FlxG.state, states.CustomState))
+        {
+        // VS Sonic menus: "persistentUpdate = true", "subState"... work without "game." (like on PC)
+        setSpecialObject(FlxG.state, true);
+        }
         #if LUA_ALLOWED
 		set("addVirtualPad", (DPadMode:String, ActionMode:String) -> {
 			PlayState.instance.makeLuaVirtualPad(DPadMode, ActionMode);

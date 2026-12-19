@@ -294,7 +294,12 @@ class TouchOverlay extends Sprite
 		var owner = touchOwner.get(e.touchPointID);
 		if (owner == null || owner == '#') return;
 		e.stopImmediatePropagation();
-		if (owner == '') return;
+		if (owner == '')
+		{
+			// finger on the window chrome: drags the window by its title bar
+			VirtualWindow.handleTouchMove(e.stageX, e.stageY);
+			return;
+		}
 
 		// sliding between lanes / buttons
 		var key = keyAt(e.stageX, e.stageY);
@@ -313,12 +318,22 @@ class TouchOverlay extends Sprite
 		if (owner == null || owner == '#') return;
 		e.stopImmediatePropagation();
 		if (owner != '') release(owner);
+		else VirtualWindow.handleTouchEnd();
 	}
 
 	/** Mouse events that SDL makes from the first finger: block them when that finger is on our stuff. */
 	static function onMouse(e:MouseEvent)
 	{
 		if (!enabled) return;
+		#if VW_MOUSE_TOUCH
+		// test builds on a computer: the mouse plays the first finger
+		var fake = new TouchEvent(e.type == MouseEvent.MOUSE_DOWN ? TouchEvent.TOUCH_BEGIN : (e.type == MouseEvent.MOUSE_UP ? TouchEvent.TOUCH_END : TouchEvent.TOUCH_MOVE),
+			true, false, 0, true, e.localX, e.localY);
+		@:privateAccess { fake.stageX = e.stageX; fake.stageY = e.stageY; }
+		if (e.type == MouseEvent.MOUSE_DOWN) onTouchBegin(fake);
+		else if (e.type == MouseEvent.MOUSE_UP) onTouchEnd(fake);
+		else if (e.buttonDown) onTouchMove(fake);
+		#end
 		switch (e.type)
 		{
 			case MouseEvent.MOUSE_DOWN:

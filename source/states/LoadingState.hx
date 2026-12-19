@@ -29,6 +29,16 @@ class LoadingState extends MusicBeatState
 	static var requestedBitmaps:Map<String, BitmapData> = [];
         #if (target.threaded)
 	static var mutex:Mutex = new Mutex();
+	// VS Sonic mobile port: the counters are changed by several threads at once
+	static var countMutex:Mutex = new Mutex();
+	static inline var MAX_WAIT:Float = 20; // seconds: after that the song starts anyway (files load as they are needed)
+
+	static function addLoaded()
+	{
+		countMutex.acquire();
+		loaded++;
+		countMutex.release();
+	}
         #end
 
 	function new(target:FlxState, stopMusic:Bool)
@@ -71,10 +81,11 @@ class LoadingState extends MusicBeatState
 	override function create()
 	{
 		#if !LOADING_SCREEN_ALLOWED
+		var waitStart:Float = haxe.Timer.stamp();
 		while(true)
 		#end
 		{
-			if (checkLoaded())
+			if (checkLoaded() #if !LOADING_SCREEN_ALLOWED || giveUp(waitStart) #end)
 			{
 				dontUpdate = true;
 				super.create();
@@ -233,6 +244,7 @@ class LoadingState extends MusicBeatState
 	var finishedLoading:Bool = false;
 	function onLoad()
 	{
+		preparing = false;
 		if (stopMusic && FlxG.sound.music != null)
 			FlxG.sound.music.stop();
 
@@ -264,20 +276,36 @@ class LoadingState extends MusicBeatState
 		Paths.setCurrentLevel(directory);
 		trace('Setting asset folder to ' + directory);
 
+		// VS Sonic mobile port: the mod's menus open songs (and editors) without preparing anything first.
+		// Waiting for a preload that was never started froze the game forever.
+		if (!preparing)
+		{
+			if (Std.isOfType(target, PlayState) && PlayState.SONG != null)
+				prepareToSong();
+			else
+			{
+				if (stopMusic && FlxG.sound.music != null)
+					FlxG.sound.music.stop();
+				return target;
+			}
+		}
+
 		if(intrusive)
 			return new LoadingState(target, stopMusic);
 
 		if (stopMusic && FlxG.sound.music != null)
 			FlxG.sound.music.stop();
 		
+		var waitStart:Float = haxe.Timer.stamp();
 		while(true)
 		{
-			if(!checkLoaded())
+			if(!checkLoaded() && !giveUp(waitStart))
 			{
 				Sys.sleep(0.01);
 			}
 			else break;
 		}
+		preparing = false;
 		return target;
 	}
 
@@ -293,9 +321,23 @@ class LoadingState extends MusicBeatState
 	}
 
 	static var initialThreadCompleted:Bool = false;
+
+	/** A preload that never finishes must not freeze the game forever. */
+	static function giveUp(waitStart:Float):Bool
+	{
+		if (haxe.Timer.stamp() - waitStart < MAX_WAIT) return false;
+		trace('LoadingState: preloading took too long (${loaded}/${loadMax}, first step done: $initialThreadCompleted), starting anyway');
+		// what did load is still used
+		try checkLoaded() catch (e:Dynamic) {}
+		return true;
+	}
 	static var dontPreloadDefaultVoices:Bool = false;
+	/** true from prepareToSong() until the song is opened */
+	static var preparing:Bool = false;
+
 	public static function prepareToSong()
 	{
+		preparing = true;
 		imagesToPrepare = [];
 		soundsToPrepare = [];
 		musicToPrepare = [];
@@ -306,11 +348,18 @@ class LoadingState extends MusicBeatState
 		var threadsMax:Int = 2;
 		function completedThread()
 		{
+			countMutex.acquire();
 			threadsCompleted++;
-			if(threadsCompleted == threadsMax)
+			var last:Bool = threadsCompleted == threadsMax;
+			countMutex.release();
+			if(last)
 			{
-				clearInvalids();
-				startThreads();
+				try
+				{
+					clearInvalids();
+					startThreads();
+				}
+				catch(e:Dynamic) trace('LoadingState: $e');
 				initialThreadCompleted = true;
 			}
 		}
@@ -318,6 +367,7 @@ class LoadingState extends MusicBeatState
 		var song:SwagSong = PlayState.SONG;
 		var folder:String = Paths.formatToSongPath(song.song);
 		Thread.create(() -> {
+			try {
 			// LOAD NOTE IMAGE
 			var noteSkin:String = Note.defaultNoteSkin;
 			if(PlayState.SONG.arrowSkin != null && PlayState.SONG.arrowSkin.length > 1) noteSkin = PlayState.SONG.arrowSkin;
@@ -350,10 +400,12 @@ class LoadingState extends MusicBeatState
 					prepare((!ClientPrefs.data.lowQuality || json.images_low) ? json.images : json.images_low, json.sounds, json.music);
 			}
 			catch(e:Dynamic) {}
+			} catch(e:Dynamic) trace('LoadingState (notes): $e');
 			completedThread();
 		});
 
 		Thread.create(() -> {
+			try {
 			if (song.stage == null || song.stage.length < 1)
 				song.stage = StageData.vanillaSongStage(folder);
 
@@ -384,20 +436,25 @@ class LoadingState extends MusicBeatState
 
 			if (player2 != player1)
 			{
+				countMutex.acquire();
 				threadsMax++;
+				countMutex.release();
 				Thread.create(() -> {
-					preloadCharacter(player2, prefixVocals);
+					try preloadCharacter(player2, prefixVocals) catch(e:Dynamic) trace('LoadingState (opponent): $e');
 					completedThread();
 				});
 			}
-			if (!stageData.hide_girlfriend && gfVersion != player2 && gfVersion != player1)
+			if ((stageData == null || !stageData.hide_girlfriend) && gfVersion != player2 && gfVersion != player1)
 			{
+				countMutex.acquire();
 				threadsMax++;
+				countMutex.release();
 				Thread.create(() -> {
-					preloadCharacter(gfVersion);
+					try preloadCharacter(gfVersion) catch(e:Dynamic) trace('LoadingState (gf): $e');
 					completedThread();
 				});
 			}
+			} catch(e:Dynamic) trace('LoadingState (stage): $e');
 			completedThread();
 		});
 	}
@@ -475,7 +532,7 @@ class LoadingState extends MusicBeatState
 					file = Paths.modsImages(image);
 					if (Paths.currentTrackedAssets.exists(file)) {
 						mutex.release();
-						loaded++;
+						addLoaded();
 						return;
 					}
 					else if (FileSystem.exists(file))
@@ -488,7 +545,7 @@ class LoadingState extends MusicBeatState
                                                         #if (target.threaded)
 							mutex.release();
                                                         #end
-							loaded++;
+							addLoaded();
 							return;
 						}
 						else if (OpenFlAssets.exists(file, IMAGE))
@@ -498,7 +555,7 @@ class LoadingState extends MusicBeatState
                                                         #if (target.threaded)
 							mutex.release();
                                                         #end
-							loaded++;
+							addLoaded();
 							return;
 						}
 					}
@@ -515,7 +572,7 @@ class LoadingState extends MusicBeatState
                                         #end
 					trace('ERROR! fail on preloading image $image');
 				}
-				loaded++;
+				addLoaded();
 			#if (target.threaded)
 			});
 			#end
@@ -542,7 +599,7 @@ class LoadingState extends MusicBeatState
 			        #end
 				trace('ERROR! fail on preloading $traceData');
 			}
-			loaded++;
+			addLoaded();
 		#if (target.threaded)
 		});
 		#end

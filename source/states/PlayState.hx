@@ -703,7 +703,7 @@ class PlayState extends MusicBeatState
 		cacheCountdown();
 		cachePopUpScore();
 
-		#if (!android)
+		#if (!android && !TOUCH_OVERLAY) // the on-screen pause button comes from mobile.TouchOverlay
 		addVirtualPad('NONE', 'P');
     	addVirtualPadCamera(false);
 		#end
@@ -1838,7 +1838,7 @@ class PlayState extends MusicBeatState
 			botplayTxt.alpha = 1 - Math.sin((Math.PI * botplaySine) / 180);
 		}
 
-		if ((controls.PAUSE #if android || FlxG.android.justReleased.BACK #else || virtualPad.buttonP.justPressed #end) && (startedCountdown && canPause))
+		if ((controls.PAUSE #if android || FlxG.android.justReleased.BACK #elseif !TOUCH_OVERLAY || virtualPad.buttonP.justPressed #end) && (startedCountdown && canPause))
 		{
 			var ret:Dynamic = callOnScripts('onPause', null, true);
 			if(ret != LuaUtils.Function_Stop) {

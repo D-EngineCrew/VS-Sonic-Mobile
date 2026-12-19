@@ -118,7 +118,9 @@ class Main extends Sprite
 		mobile.TouchOverlay.init();
 		#end
 		#if VIRTUAL_WINDOW
-		FlxG.scaleMode = new flixel.system.scaleModes.RatioScaleMode();
+		// the first state may already have picked its own scale mode (the title screen uses StageSizeScaleMode)
+		if (!Std.isOfType(FlxG.scaleMode, flixel.system.scaleModes.StageSizeScaleMode))
+			FlxG.scaleMode = new flixel.system.scaleModes.RatioScaleMode();
 		mobile.VirtualWindow.instance.relayout(true);
 		#end
 		if(fpsVar != null)

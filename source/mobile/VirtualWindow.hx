@@ -17,6 +17,7 @@ import openfl.geom.Rectangle;
 import openfl.text.TextField;
 import openfl.text.TextFormat;
 import openfl.text.TextFormatAlign;
+import mobile.backend.PhoneWallpaper;
 
 /**
  * VS Sonic mobile port - simulated Windows desktop + window.
@@ -41,9 +42,11 @@ class VirtualWindow
 	public static var enabled(default, null):Bool = false;
 
 	// virtual monitor size (desktop pixels). Width follows the phone aspect ratio.
-	public static inline var DESKTOP_HEIGHT:Int = 900;
-	public static inline var TITLE_HEIGHT:Int = 32;
-	public static inline var TASKBAR_HEIGHT:Int = 44;
+	// The monitor is exactly as tall as a 720p game window + its title bar + the taskbar, so the
+	// window fills the phone screen from top to bottom (and scripts that centre it still do that).
+	public static inline var TITLE_HEIGHT:Int = 26;
+	public static inline var TASKBAR_HEIGHT:Int = 26;
+	public static inline var DESKTOP_HEIGHT:Int = 720 + TITLE_HEIGHT + TASKBAR_HEIGHT;
 	public static var desktopWidth(default, null):Int = 1600;
 	public static var desktopHeight(default, null):Int = DESKTOP_HEIGHT;
 
@@ -192,12 +195,16 @@ class VirtualWindow
 
 		updateStageMetrics();
 		instance.centerWindow();
+
+		// the phone's wallpaper is read before the game starts
+		loadPhoneWallpaper();
 	}
 
 	/** Called by ClientPrefs.loadPrefs(): applies the saved fullscreen choice. */
 	public static function applyPrefs()
 	{
 		if (instance == null) return;
+		applyWallpaperChoice();
 		var want:Bool = ClientPrefs.data.vwFullscreen == true;
 		if (want != userFullscreen)
 		{
@@ -344,6 +351,8 @@ class VirtualWindow
 			dateText.text = StringTools.lpad(Std.string(now.getDate()), '0', 2) + '/' + StringTools.lpad(Std.string(now.getMonth() + 1), '0', 2) + '/' + now.getFullYear();
 		}
 
+		if (waitingForPicker || waitingForPermission) updateWallpaperRequests(elapsed);
+
 		if (restoreTab != null && restoreTab.visible)
 		{
 			restoreTabTimer -= elapsed;
@@ -470,20 +479,30 @@ class VirtualWindow
 		}
 
 		drawFrame(sw, sh, s, win);
+		if (currentDialog() != null) drawDialogs();
+
+		// the FPS counter stays in the corner of the game when the window moves
+		if (Main.fpsVar != null && FlxG.game != null)
+		{
+			Main.fpsVar.x = FlxG.game.x + 10;
+			Main.fpsVar.y = FlxG.game.y + 3;
+		}
 	}
 
 	static function drawDesktop(sw:Float, sh:Float, s:Float)
 	{
-		// --- wallpaper ---
-		if (customWallpaper != null)
+		// --- wallpaper (the mod's own one during some songs, else the phone's one) ---
+		var wp:BitmapData = customWallpaper != null ? customWallpaper : phoneWallpaper;
+		if (wp != null)
 		{
-			wallpaper.bitmapData = customWallpaper;
+			wallpaper.bitmapData = wp;
+			wallpaper.smoothing = true;
 			wallpaper.visible = true;
 			wallpaperShape.visible = false;
-			var ws = Math.max(sw / customWallpaper.width, sh / customWallpaper.height);
+			var ws = Math.max(sw / wp.width, sh / wp.height);
 			wallpaper.scaleX = wallpaper.scaleY = ws;
-			wallpaper.x = (sw - customWallpaper.width * ws) / 2;
-			wallpaper.y = (sh - customWallpaper.height * ws) / 2;
+			wallpaper.x = (sw - wp.width * ws) / 2;
+			wallpaper.y = (sh - wp.height * ws) / 2;
 		}
 		else
 		{
@@ -526,7 +545,7 @@ class VirtualWindow
 			g.endFill();
 
 			// buttons: [ - ] [ [] ] [ X ]
-			var bw:Float = 46 * s;
+			var bw:Float = TITLE_BUTTON_W * s;
 			var right:Float = r.x + r.width;
 			var cy:Float = r.y - th / 2;
 			var lw:Float = Math.max(1, s * 1.1);
@@ -539,7 +558,7 @@ class VirtualWindow
 			}
 			g.lineStyle(lw, 0xFFFFFF);
 			var cx:Float = right - bw / 2;
-			var k:Float = 5 * s;
+			var k:Float = 4 * s;
 			g.moveTo(cx - k, cy - k);
 			g.lineTo(cx + k, cy + k);
 			g.moveTo(cx + k, cy - k);
@@ -554,23 +573,23 @@ class VirtualWindow
 			g.lineStyle();
 
 			// icon + title
-			var iconSize:Float = 16 * s;
+			var iconSize:Float = 14 * s;
 			if (titleIcon.bitmapData != null)
 			{
 				titleIcon.width = titleIcon.height = iconSize;
-				titleIcon.x = r.x + 8 * s;
+				titleIcon.x = r.x + 7 * s;
 				titleIcon.y = r.y - th + (th - iconSize) / 2;
 			}
 			if (lastTitleSize != s)
 			{
 				lastTitleSize = s;
-				setTextSize(titleText, 12 * s);
+				setTextSize(titleText, 11 * s);
 			}
 			if (titleText.text != win._title) titleText.text = win._title;
-			titleText.x = r.x + (titleIcon.bitmapData != null ? 30 : 10) * s;
+			titleText.x = r.x + (titleIcon.bitmapData != null ? 26 : 8) * s;
 			titleText.width = Math.max(10, r.width - bw * 3 - 40 * s);
 			titleText.height = th;
-			titleText.y = r.y - th + (th - titleText.textHeight) / 2 - 2 * s;
+			titleText.y = r.y - th + (th - titleText.textHeight) / 2 - 1.5 * s;
 		}
 
 		// --- fullscreen restore tab ---
@@ -701,8 +720,8 @@ class VirtualWindow
 		g.drawRect(0, tbY, sw, Math.max(1, s));
 		g.endFill();
 
-		var iconSize:Float = 24 * s;
-		var slot:Float = 44 * s;
+		var iconSize:Float = 18 * s;
+		var slot:Float = 34 * s;
 		var count:Int = windowsClosed ? 3 : 4;
 		var startX:Float = (sw - slot * count) / 2;
 		var cy:Float = tbY + tbH / 2;
@@ -720,9 +739,9 @@ class VirtualWindow
 		// search
 		var srx:Float = startX + slot * 1.5;
 		g.lineStyle(Math.max(1, s * 1.6), 0xFFFFFF);
-		g.drawCircle(srx - 2 * s, cy - 2 * s, 6 * s);
-		g.moveTo(srx + 2.5 * s, cy + 2.5 * s);
-		g.lineTo(srx + 7 * s, cy + 7 * s);
+		g.drawCircle(srx - 1.5 * s, cy - 1.5 * s, 4.5 * s);
+		g.moveTo(srx + 2 * s, cy + 2 * s);
+		g.lineTo(srx + 5.5 * s, cy + 5.5 * s);
 		g.lineStyle();
 
 		// file explorer (hidden by "Close Windows")
@@ -749,21 +768,21 @@ class VirtualWindow
 			taskbarAppIconBmp.bitmapData = appIcon;
 			taskbarAppIconBmp.width = taskbarAppIconBmp.height = iconSize;
 			taskbarAppIconBmp.x = ax - iconSize / 2;
-			taskbarAppIconBmp.y = cy - iconSize / 2 - 2 * s;
+			taskbarAppIconBmp.y = cy - iconSize / 2 - 1.5 * s;
 		}
 		g.beginFill(instance._minimized ? 0x9A9A9A : 0x60CDFF);
-		var lineW:Float = instance._minimized ? 6 * s : 16 * s;
-		g.drawRoundRect(ax - lineW / 2, tbY + tbH - 6 * s, lineW, 3 * s, 3 * s, 3 * s);
+		var lineW:Float = instance._minimized ? 5 * s : 12 * s;
+		g.drawRoundRect(ax - lineW / 2, tbY + tbH - 4 * s, lineW, 2 * s, 2 * s, 2 * s);
 		g.endFill();
 
 		// clock
-		setTextSize(clockText, 11 * s);
-		setTextSize(dateText, 11 * s);
-		clockText.width = dateText.width = 110 * s;
-		clockText.height = dateText.height = 20 * s;
-		clockText.x = dateText.x = sw - 122 * s;
-		clockText.y = tbY + 3 * s;
-		dateText.y = tbY + 21 * s;
+		setTextSize(clockText, 9 * s);
+		setTextSize(dateText, 9 * s);
+		clockText.width = dateText.width = 90 * s;
+		clockText.height = dateText.height = 14 * s;
+		clockText.x = dateText.x = sw - 98 * s;
+		clockText.y = tbY + 0.5 * s;
+		dateText.y = tbY + 12 * s;
 	}
 
 	static var appTaskbarCenterX:Float = 0;
@@ -781,40 +800,29 @@ class VirtualWindow
 		var s:Float = deskScale;
 		var stage = Lib.current.stage;
 
-		if (closeDialogOpen)
+		var dlg = currentDialog();
+		if (dlg != null)
 		{
-			var d = closeDialogRect();
-			// buttons
-			var bw:Float = d.width / 2 - 18 * s;
-			var by:Float = d.y + d.height - 46 * s;
-			if (py >= by && py <= by + 32 * s)
+			var d = dialogRect(dlg);
+			for (i in 0...dlg.buttons.length)
 			{
-				if (px >= d.x + 12 * s && px <= d.x + 12 * s + bw)
+				var b = dialogButtonRect(dlg, d, i);
+				// buttons are a bit bigger to the touch than they look
+				if (px >= b.x - 6 * s && px <= b.right + 6 * s && py >= b.y - 8 * s && py <= b.bottom + 8 * s)
 				{
-					closeGame();
-					return true;
-				}
-				if (px >= d.x + d.width - 12 * s - bw && px <= d.x + d.width - 12 * s)
-				{
-					hideCloseDialog();
+					playClick();
+					dialogButtonPressed(i);
 					return true;
 				}
 			}
-			return true; // modal
-		}
-
-		if (alertQueue.length > 0)
-		{
-			alertQueue.shift();
-			drawDialogs();
-			return true;
+			return true; // modal: nothing else can be touched
 		}
 
 		if (userFullscreen)
 		{
 			// tab at the top centre: leave fullscreen
-			var tw:Float = 90 * s;
-			if (py <= 26 * s && px >= (stage.stageWidth - tw) / 2 && px <= (stage.stageWidth + tw) / 2)
+			var tw:Float = 130 * s;
+			if (py <= 34 * s && px >= (stage.stageWidth - tw) / 2 && px <= (stage.stageWidth + tw) / 2)
 			{
 				if (restoreTabTimer > 0)
 					setUserFullscreen(false);
@@ -825,37 +833,59 @@ class VirtualWindow
 			return false;
 		}
 
-		// title bar buttons
+		// title bar: buttons, drag to move the window, double tap = fullscreen
 		if (!instance._borderless && instance._visible && !instance._minimized)
 		{
 			var r = clientStageRect(_tmpRect);
 			var th:Float = TITLE_HEIGHT * s;
-			var bw:Float = 46 * s;
+			var bw:Float = TITLE_BUTTON_W * s;
 			var right:Float = r.x + r.width;
-			if (py >= r.y - th - 4 * s && py <= r.y + 2 * s)
+			// a finger is bigger than a mouse pointer: the touch area goes a bit above and below the bar
+			// (not during songs: there every touch near the bar should still hit the notes)
+			var inSong:Bool = TouchOverlay.isShown('LANE0');
+			var extra:Float = inSong ? 0 : 1;
+			if (py >= r.y - th - 14 * s * extra && py <= r.y + 8 * s * extra && px >= r.x - 6 * s * extra && px <= right + 10 * s * extra)
 			{
-				if (px >= right - bw && px <= right + 4 * s)
+				if (px >= right - bw)
 				{
 					showCloseDialog();
 					return true;
 				}
-				if (px >= right - bw * 2 && px < right - bw)
+				if (px >= right - bw * 2)
 				{
+					playClick();
 					setUserFullscreen(true);
 					return true;
 				}
-				if (px >= right - bw * 3 && px < right - bw * 2)
+				if (px >= right - bw * 3)
 				{
+					playClick();
 					instance.minimized = true;
 					return true;
 				}
+				// rest of the title bar
+				if (inSong) return false;
+				var now:Float = haxe.Timer.stamp();
+				if (now - lastTitleTap < 0.35)
+				{
+					lastTitleTap = 0;
+					setUserFullscreen(true);
+					return true;
+				}
+				lastTitleTap = now;
+				dragging = true;
+				dragStartX = px;
+				dragStartY = py;
+				dragWinX = instance._x;
+				dragWinY = instance._y;
+				return true;
 			}
 		}
 
 		// taskbar
-		if (!taskbarHidden && py >= stage.stageHeight - TASKBAR_HEIGHT * s)
+		if (!taskbarHidden && py >= stage.stageHeight - TASKBAR_HEIGHT * s - 8 * s)
 		{
-			if (Math.abs(px - appTaskbarCenterX) <= 24 * s)
+			if (Math.abs(px - appTaskbarCenterX) <= 22 * s)
 			{
 				instance.minimized = !instance._minimized;
 				playClick();
@@ -873,12 +903,69 @@ class VirtualWindow
 				instance.minimized = false;
 			return true; // nothing else to touch while minimized
 		}
+
+		// double tap on the empty desktop (not in songs): choose the wallpaper again
+		if (PhoneWallpaper.supported && !TouchOverlay.isShown('LANE0') && !onWindow(px, py))
+		{
+			var now:Float = haxe.Timer.stamp();
+			if (now - lastDesktopTap < 0.35)
+			{
+				lastDesktopTap = 0;
+				showWallpaperDialog();
+				return true;
+			}
+			lastDesktopTap = now;
+		}
 		return false;
+	}
+
+	static var lastDesktopTap:Float = 0;
+
+	/** true if the point (phone pixels) is on the window or its title bar */
+	static function onWindow(px:Float, py:Float):Bool
+	{
+		if (userFullscreen) return true;
+		if (instance._minimized || !instance._visible) return false;
+		var r = clientStageRect(_tmpRect);
+		var th:Float = instance._borderless ? 0 : TITLE_HEIGHT * deskScale;
+		return px >= r.x && px <= r.right && py >= r.y - th && py <= r.bottom;
+	}
+
+	// dragging the window by its title bar
+	static inline var TITLE_BUTTON_W:Float = 40;
+	static var dragging:Bool = false;
+	static var dragStartX:Float = 0;
+	static var dragStartY:Float = 0;
+	static var dragWinX:Float = 0;
+	static var dragWinY:Float = 0;
+	static var lastTitleTap:Float = 0;
+
+	/** A finger that started on the chrome moved (TouchOverlay calls this). */
+	public static function handleTouchMove(px:Float, py:Float)
+	{
+		if (!dragging || instance == null || userFullscreen) return;
+		var s:Float = deskScale;
+		var nx:Float = dragWinX + (px - dragStartX) / s;
+		var ny:Float = dragWinY + (py - dragStartY) / s;
+		// keep the title bar reachable
+		nx = Math.max(-instance._w + 80, Math.min(desktopWidth - 80, nx));
+		ny = Math.max(TITLE_HEIGHT, Math.min(desktopHeight - TASKBAR_HEIGHT, ny));
+		if (Math.abs(nx - instance._x) >= 0.5 || Math.abs(ny - instance._y) >= 0.5)
+		{
+			lastTitleTap = 0; // a drag is not half of a double tap
+			instance.move(Math.round(nx), Math.round(ny));
+		}
+	}
+
+	/** The finger that started on the chrome was lifted. */
+	public static function handleTouchEnd()
+	{
+		dragging = false;
 	}
 
 	/** True if a touch at this point lands on chrome that eats it (used to keep it away from the game). */
 	public static function isModal():Bool
-		return closeDialogOpen || alertQueue.length > 0 || (instance != null && instance._minimized);
+		return currentDialog() != null || (instance != null && instance._minimized);
 
 	static function playClick()
 	{
@@ -909,13 +996,92 @@ class VirtualWindow
 	static var dialogShape:Shape;
 	static var dialogTexts:Array<TextField> = [];
 
-	static function closeDialogRect():Rectangle
+	// ---------------- dialogs (close question, alerts, wallpaper) -----------------
+
+	static var wallpaperDialogOpen:Bool = false;
+
+	/** what is on screen right now: [title, message], buttons. null = no dialog */
+	static function currentDialog():{title:String, text:String, buttons:Array<String>}
+	{
+		if (closeDialogOpen)
+			return {title: 'VS Sonic', text: '¿Quieres cerrar VS Sonic?', buttons: ['Cerrar', 'Cancelar']};
+		if (wallpaperDialogOpen)
+		{
+			var perm = PhoneWallpaper.permissionName();
+			var text = 'El escritorio puede usar el fondo de pantalla de tu teléfono.';
+			if (perm != '')
+				text += ' Para leerlo, Android pide el permiso ' + perm + '. Si prefieres no darlo, elige una imagen de tu galería (no pide permisos).';
+			return {title: 'Fondo de pantalla', text: text, buttons: [perm != '' ? 'Dar permiso' : 'Usar mi fondo', 'Elegir imagen', 'Usar el de Windows']};
+		}
+		if (alertQueue.length > 0)
+			return {title: alertQueue[0][0], text: alertQueue[0][1], buttons: ['OK']};
+		return null;
+	}
+
+	static function dialogButtonPressed(i:Int)
+	{
+		if (closeDialogOpen)
+		{
+			if (i == 0) closeGame();
+			else hideCloseDialog();
+			return;
+		}
+		if (wallpaperDialogOpen)
+		{
+			wallpaperDialogOpen = false;
+			drawDialogs();
+			switch (i)
+			{
+				case 0:
+					if (PhoneWallpaper.canRead())
+						useRealWallpaper(true);
+					else
+					{
+						// the permission page opens; when the player comes back the wallpaper is read
+						waitingForPermission = true;
+						permissionCheckTimer = 0;
+						PhoneWallpaper.requestAccess();
+					}
+				case 1:
+					waitingForPicker = true;
+					PhoneWallpaper.pickPicture();
+				default:
+					setWallpaperChoice('windows');
+					clearPhoneWallpaper();
+			}
+			return;
+		}
+		if (alertQueue.length > 0)
+		{
+			alertQueue.shift();
+			drawDialogs();
+		}
+	}
+
+	static function dialogRect(dlg:{title:String, text:String, buttons:Array<String>}):Rectangle
 	{
 		var s = deskScale;
 		var stage = Lib.current.stage;
-		var w:Float = 380 * s;
-		var h:Float = 150 * s;
+		var w:Float = (dlg.buttons.length > 2 ? 560 : 400) * s;
+		var lines:Float = Math.max(1, Math.ceil(dlg.text.length / (dlg.buttons.length > 2 ? 62 : 44)));
+		var h:Float = (96 + lines * 20) * s;
 		return new Rectangle((stage.stageWidth - w) / 2, (stage.stageHeight - h) / 2, w, h);
+	}
+
+	static function dialogButtonRect(dlg:{title:String, text:String, buttons:Array<String>}, d:Rectangle, i:Int):Rectangle
+	{
+		var s = deskScale;
+		var n:Int = dlg.buttons.length;
+		var gap:Float = 10 * s;
+		var bh:Float = 32 * s;
+		var by:Float = d.y + d.height - 46 * s;
+		if (n == 1)
+		{
+			var bw1:Float = 110 * s;
+			return new Rectangle(d.x + d.width - 12 * s - bw1, by, bw1, bh);
+		}
+		var bw:Float = (d.width - 24 * s - gap * (n - 1)) / n;
+		return new Rectangle(d.x + 12 * s + i * (bw + gap), by, bw, bh);
 	}
 
 	public static function showCloseDialog()
@@ -968,39 +1134,31 @@ class VirtualWindow
 		{
 			dialogShape = new Shape();
 			dialogLayer.addChild(dialogShape);
-			for (i in 0...4)
-			{
-				var t = makeText(0xFFFFFF, 14, false);
-				t.wordWrap = true;
-				dialogTexts.push(t);
-				dialogLayer.addChild(t);
-			}
 		}
 		var g = dialogShape.graphics;
 		g.clear();
 		for (t in dialogTexts) t.visible = false;
 
-		var s = deskScale;
-		var lines:Array<String> = null;
-		var buttons:Array<String> = null;
-		if (closeDialogOpen)
-		{
-			lines = ['VS Sonic', '¿Quieres cerrar VS Sonic?'];
-			buttons = ['Cerrar', 'Cancelar'];
-		}
-		else if (alertQueue.length > 0)
-		{
-			lines = alertQueue[0];
-			buttons = ['OK'];
-		}
-		if (lines == null) return;
+		var dlg = currentDialog();
+		if (dlg == null) return;
+		// make sure the dialogs are above the touch controls
+		if (root != null) root.addChild(dialogLayer);
 
+		while (dialogTexts.length < 2 + dlg.buttons.length)
+		{
+			var t = makeText(0xFFFFFF, 14, false);
+			t.wordWrap = true;
+			dialogTexts.push(t);
+			dialogLayer.addChild(t);
+		}
+
+		var s = deskScale;
 		var stage = Lib.current.stage;
 		g.beginFill(0x000000, 0.35);
 		g.drawRect(0, 0, stage.stageWidth, stage.stageHeight);
 		g.endFill();
 
-		var d = closeDialogRect();
+		var d = dialogRect(dlg);
 		g.beginFill(0x2B2B2B);
 		g.lineStyle(Math.max(1, s), 0x454545);
 		g.drawRoundRect(d.x, d.y, d.width, d.height, 14 * s, 14 * s);
@@ -1013,7 +1171,7 @@ class VirtualWindow
 		var t0 = dialogTexts[0];
 		t0.visible = true;
 		setTextSize(t0, 12 * s);
-		t0.text = lines[0];
+		t0.text = dlg.title;
 		t0.x = d.x + 14 * s;
 		t0.y = d.y + 8 * s;
 		t0.width = d.width - 28 * s;
@@ -1021,56 +1179,158 @@ class VirtualWindow
 
 		var t1 = dialogTexts[1];
 		t1.visible = true;
-		setTextSize(t1, 14 * s);
-		t1.text = lines[1];
+		setTextSize(t1, 13 * s);
+		t1.text = dlg.text;
 		t1.x = d.x + 14 * s;
-		t1.y = d.y + 36 * s;
+		t1.y = d.y + 34 * s;
 		t1.width = d.width - 28 * s;
-		t1.height = 50 * s;
+		t1.height = d.height - 100 * s;
 
-		var by:Float = d.y + d.height - 46 * s;
-		if (buttons.length == 2)
+		for (i in 0...dlg.buttons.length)
 		{
-			var bw:Float = d.width / 2 - 18 * s;
-			for (i in 0...2)
-			{
-				var bx:Float = i == 0 ? d.x + 12 * s : d.x + d.width - 12 * s - bw;
-				g.beginFill(i == 0 ? 0x4CC2FF : 0x3A3A3A);
-				g.drawRoundRect(bx, by, bw, 32 * s, 8 * s, 8 * s);
-				g.endFill();
-				var bt = dialogTexts[2 + i];
-				bt.visible = true;
-				var fmt = bt.defaultTextFormat;
-				fmt.align = TextFormatAlign.CENTER;
-				fmt.color = i == 0 ? 0x000000 : 0xFFFFFF;
-				bt.defaultTextFormat = fmt;
-				setTextSize(bt, 13 * s);
-				bt.text = buttons[i];
-				bt.x = bx;
-				bt.width = bw;
-				bt.height = 30 * s;
-				bt.y = by + 6 * s;
-			}
-		}
-		else
-		{
-			var bw:Float = 110 * s;
-			var bx:Float = d.x + d.width - 12 * s - bw;
-			g.beginFill(0x4CC2FF);
-			g.drawRoundRect(bx, by, bw, 32 * s, 8 * s, 8 * s);
+			var b = dialogButtonRect(dlg, d, i);
+			var main:Bool = i == 0;
+			g.beginFill(main ? 0x4CC2FF : 0x3A3A3A);
+			g.drawRoundRect(b.x, b.y, b.width, b.height, 8 * s, 8 * s);
 			g.endFill();
-			var bt = dialogTexts[2];
+			var bt = dialogTexts[2 + i];
 			bt.visible = true;
 			var fmt = bt.defaultTextFormat;
 			fmt.align = TextFormatAlign.CENTER;
-			fmt.color = 0x000000;
+			fmt.color = main ? 0x000000 : 0xFFFFFF;
 			bt.defaultTextFormat = fmt;
 			setTextSize(bt, 13 * s);
-			bt.text = buttons[0];
-			bt.x = bx;
-			bt.width = bw;
-			bt.height = 30 * s;
-			bt.y = by + 6 * s;
+			bt.text = dlg.buttons[i];
+			bt.x = b.x;
+			bt.width = b.width;
+			bt.height = b.height;
+			bt.y = b.y + (b.height - bt.textHeight) / 2 - 2 * s;
+		}
+	}
+
+	// =====================================================================
+	// The phone's wallpaper on the desktop
+	// =====================================================================
+
+	static var phoneWallpaper:BitmapData;
+	static var waitingForPermission:Bool = false;
+	static var waitingForPicker:Bool = false;
+	static var permissionCheckTimer:Float = 0;
+
+	/**
+	 * Called once when the desktop is built, before the game starts (the settings are not loaded yet):
+	 * shows the phone wallpaper right away if the game can read it, or the last copy it made.
+	 */
+	static function loadPhoneWallpaper()
+	{
+		if (!PhoneWallpaper.supported) return;
+		// read it again every launch (the player may have changed it)
+		if (PhoneWallpaper.canRead() && useRealWallpaper(false)) return;
+		if (loadWallpaperFile(PhoneWallpaper.PICKED_FILE)) return;
+		loadWallpaperFile(PhoneWallpaper.REAL_FILE);
+	}
+
+	static var wallpaperChoiceApplied:Bool = false;
+
+	/** Once the settings are loaded: follows the player's choice, or asks the first time. */
+	static function applyWallpaperChoice()
+	{
+		if (!PhoneWallpaper.supported || wallpaperChoiceApplied) return;
+		wallpaperChoiceApplied = true;
+		var choice:String = ClientPrefs.data.phoneWallpaper;
+		switch (choice)
+		{
+			case 'windows':
+				clearPhoneWallpaper();
+			case 'picture':
+				if (!loadWallpaperFile(PhoneWallpaper.PICKED_FILE)) showWallpaperDialog();
+			case 'real':
+				if (PhoneWallpaper.canRead()) useRealWallpaper(false);
+				else if (!loadWallpaperFile(PhoneWallpaper.REAL_FILE)) showWallpaperDialog();
+			default: // 'ask'
+				if (PhoneWallpaper.canRead() && useRealWallpaper(true)) return;
+				showWallpaperDialog();
+		}
+	}
+
+	static function clearPhoneWallpaper()
+	{
+		phoneWallpaper = null;
+		desktopDirty = true;
+		if (instance != null) instance._layoutDirty = true;
+	}
+
+	static function useRealWallpaper(save:Bool):Bool
+	{
+		if (!PhoneWallpaper.saveReal()) return false;
+		if (!loadWallpaperFile(PhoneWallpaper.REAL_FILE)) return false;
+		if (save) setWallpaperChoice('real');
+		return true;
+	}
+
+	static function loadWallpaperFile(file:String):Bool
+	{
+		#if sys
+		try
+		{
+			var p = PhoneWallpaper.path(file);
+			if (!sys.FileSystem.exists(p)) return false;
+			var bmp = BitmapData.fromFile(p);
+			if (bmp == null) return false;
+			if (phoneWallpaper != null && phoneWallpaper != bmp) phoneWallpaper.dispose();
+			phoneWallpaper = bmp;
+			desktopDirty = true;
+			if (instance != null) instance._layoutDirty = true;
+			return true;
+		}
+		catch (e:Dynamic)
+		{
+			trace('wallpaper: $e');
+		}
+		#end
+		return false;
+	}
+
+	static function setWallpaperChoice(choice:String)
+	{
+		ClientPrefs.data.phoneWallpaper = choice;
+		try ClientPrefs.saveSettings() catch (e:Dynamic) {}
+	}
+
+	public static function showWallpaperDialog()
+	{
+		if (!PhoneWallpaper.supported || wallpaperDialogOpen) return;
+		wallpaperDialogOpen = true;
+		drawDialogs();
+		if (instance != null) instance._layoutDirty = true;
+	}
+
+	/** every frame: comes back from the permission page / the gallery */
+	static function updateWallpaperRequests(elapsed:Float)
+	{
+		if (waitingForPicker)
+		{
+			var st = PhoneWallpaper.pickStatus();
+			if (st == 2)
+			{
+				waitingForPicker = false;
+				if (loadWallpaperFile(PhoneWallpaper.PICKED_FILE)) setWallpaperChoice('picture');
+			}
+			else if (st != 1)
+				waitingForPicker = false; // cancelled: everything stays as it was
+		}
+		if (waitingForPermission)
+		{
+			permissionCheckTimer += elapsed;
+			if (permissionCheckTimer >= 1)
+			{
+				permissionCheckTimer = 0;
+				if (PhoneWallpaper.canRead())
+				{
+					waitingForPermission = false;
+					useRealWallpaper(true);
+				}
+			}
 		}
 	}
 
